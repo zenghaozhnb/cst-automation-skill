@@ -1,5 +1,7 @@
 # cst-automation-skill
 
+[![ci](https://github.com/zenghaozhnb/cst-automation-skill/actions/workflows/ci.yml/badge.svg)](https://github.com/zenghaozhnb/cst-automation-skill/actions/workflows/ci.yml)
+
 **CST Studio Suite 2025 电磁仿真自动化技能**：让 Claude Code / OpenCode / DSH 这类编码 agent 能直接建模仿真、跑 S 参数、导远场，而不是对着 CST 的 COM 接口瞎猜。
 
 > 一句话：CST 的 Python 面（`cst.interface`）只提供了一个「往工程 history 里塞 VBA 命令」的通道，剩下的全靠你对 VBA 命令和它的坑熟不熟。这个技能把那部分「熟不熟」写成了文件——外加一个把脏活都包好的执行器。
@@ -34,6 +36,8 @@ cst-automation-skill/
     ├── project-layout.md             # .cst 工程内部结构
     └── lessons.md                    # 踩坑账本（append-only，新坑先写这里）
 ```
+
+另外仓库自带 `tests/`（50 项离线断言，不需要 CST）和 `.github/workflows/ci.yml`（Linux + Windows 双平台跑）。
 
 ## 前置条件
 
@@ -125,6 +129,22 @@ r.save(); r.close(); cleanup_cst()
   最坏情况是「该拦的没拦」，用 `CST_IDEMPOTENT=0` 或 `on_duplicate="allow"` 绕过即可。
 - **无 Linux/macOS 支持**，也没打算做。
 - 这里没有任何 CST 安装文件、license 或破解内容。
+
+## 测试
+
+三套离线测试，**不启动 CST、不碰任何工程**，靠 `tests/_stub.py` 提供的 `cst` 假包 + 假对象跑完：
+
+```bash
+python tests/test_compat.py             # 21 项：兼容开关、adopt 接管、扫参续跑
+python tests/test_lock.py               #  9 项：单实例锁（活锁拦截 / 死锁接管 / 只删自己的）
+python tests/test_idempotent_sweep.py   # 20 项：幂等判重、账本落盘与失败记录
+```
+
+三套脚本失败时以非 0 退出，最后一行打印 `ALL PASS` 或 `FAILED: ...`。
+CI 在 Ubuntu 与 Windows 的 Python 3.10 / 3.12 上各跑一遍（`.github/workflows/ci.yml`）。
+
+这些测试覆盖的是**控制流**（锁、判重、账本、开关），不覆盖 CST 本身的行为：
+真实 history 条目的 `name`/`contents` 形态、求解器返回值都只能真机验证，见上面的「可信度与局限」。
 
 ## 反馈
 
