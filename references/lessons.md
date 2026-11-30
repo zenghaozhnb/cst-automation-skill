@@ -1,0 +1,31 @@
+# CST 踩坑账本（append-only）
+
+> **唯一规则：踩到新坑，先在这里追加一条，再继续干活。** 不写下来 = 这次教训随会话蒸发。
+> 新条目加在表格**最上方**（最新在上）；历史行不重排、不改，改了就把发生过的事伪装成没发生。
+> 更细的排障过程写在 `solver-troubleshooting.md`，这里只留「一句话根因 + 一句话修法」。
+
+## 形状
+
+| 日期 | 现象（可直接 grep 的错误文本） | 根因 | 修复 | 验证方式 |
+|---|---|---|---|---|
+
+- **现象**必须是可以粘贴搜索的原文（报错串、异常数值），不写「求解失败」这种概括。
+- **修复**写到「改了哪个函数 / 哪个设置」这一级，不写「注意一下」。
+- **验证方式**写你怎么确认它真的好了（重开无弹窗 / 与基线差多少 dB / 跑了几个模型）。
+
+## 记录
+
+| 日期 | 现象（可直接 grep 的错误文本） | 根因 | 修复 | 验证方式 |
+|---|---|---|---|---|
+| 2026-11-30 | 重跑建模脚本后模型里同一 `.Name` 有两份实体，`shape_exists()` 仍返回 True，S 参数整体偏移 | `add_history()` 无条件追加，脚本里的 `Create` 被重放两遍 | `add_history()` 默认幂等（history 规范化比对 + `Solid.DoesExist`），要叠两份才用 `on_duplicate="allow"` | `test_idempotent_sweep.py` 20 项：整段 build 跑两遍 history 仍 3 条，第二遍拦 3 条 |
+| 2026-11-30 | `connect_existing()` 之后 `cleanup_cst()` 不杀进程，DE 残留越积越多 | 归属集合只记 `new_project()` 新建的 pid；接管来的实例不在里面（早期版本是全杀，所以没暴露） | `connect_existing(adopt=True)` 默认把连接时的 DE 记进归属；`adopt=False` 保留「不动用户窗口」 | `test_compat.py` E 段：adopt=True 后 pid 进 `_OWNED_PIDS`，adopt=False 不记 |
+| 2026-11-30 | 老脚本照旧跑却撞上锁/被跳过：`CST 自动化锁被占用：pid=...`、`跳过重复 history: ...` | 新机制（锁/幂等/账本）默认全开，项目一那版没有这些机制 | 三个环境变量 `CST_IDEMPOTENT` / `CST_LOCK` / `CST_SWEEP_RESUME` 置 0 即逐个回到旧语义，脚本不用改 | `test_compat.py` 21 项：置 0 下同条追加两次、不抢锁、账本不生效 |
+| 2026-09-16 | S11≈0 dB 且 S21≈-40 dB（数值"太漂亮"，物理上错） | 未设背景延伸，端口被吸到延伸后的计算域边界外，模式算不出来 | 端口前必须 `set_background_vacuum()` | 同一模型重跑，S11 回到 -20 dB 量级 |
+| 2026-09-16 | 导出文件里是上一条曲线（路径写错也不报错） | `SelectTreeItem` 对错误路径静默失败，ASCIIExport 导出上一次选中项 | `export_result(..., must_contain="S1,1")` 校验表头 | 故意传错路径，函数返回 False |
+| 2026-09-16 | 远场 `ASCIIExport` 报 `No plot data available` | 远场不能走结果树导出，树里没有对应的选中项 | 改用 `export_farfield_csv()`（FarfieldPlot 列表 API） | 导出文件非空且首行有角度列 |
+| 2026-09-16 | `GetProjectPath()` 报缺参数 | CST 2025 该 API 签名变了，需要参数 | 改用 `project.filename()` | 工程建完立刻取路径成功 |
+| 2026-09-16 | `de.active_project` 拿不到对象（返回方法而非工程） | 它是**方法**，不是属性 | 调用 `active_project()`（runner 已修） | `connect_existing()` 能拿到 `model3d` |
+| 2026-09-16 | 参数按名读取报 `bad lexical cast` | 按名称解析参数在 2025 版不可靠 | 用 `get_parameters()` 按索引（0 起）读 | 读出的值与 GUI 参数表一致 |
+| 2026-09-16 | 优化器参数数为 0，扫参扫不动 | 参数列表未初始化，`SelectParameter` 无处可挂 | 先 `Optimizer.InitParameterList` 再 `SelectParameter` | `GetNumberOfParameters` 非 0 |
+| 2026-08-29 | 重开工程弹两窗：`The ASCII export option is not available for the current view (0)` + `Inconsistent model information` | history 里残留 `ASCIIExport` 条目，重开时回放失败 | 导出后立即 `_ResizeHistory` 裁掉末条（`export_result` 已内置） | 批量修 13 个模型后逐个重开，无弹窗 |
+| 2026-07-25 | `start_solver()` 只抛 `Unknown error`（真实原因被吞） | 异步启动在 solver pre-dispatch 阶段就失败，异常被丢掉 | 用同步 `run_solver()`，它会抛真实错误（如 `No valid excitation sources defined`） | 缺端口的模型能报出真实原因 |

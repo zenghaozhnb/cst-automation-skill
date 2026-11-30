@@ -1,0 +1,129 @@
+---
+name: cst-automation
+description: CST Studio Suite 2025 电磁仿真自动化（2025 实测验证）。触发词：CST 仿真、CST 建模、跑 CST、CST 工程、.cst、S 参数、S11、S21、远场、方向图、场监视器、场分布、扫参、参数扫描、优化、波导、天线、WR-90、cst.interface、CST Studio Suite。Use when building/modifying/running CST models, extracting S-parameters/farfield/field data, parameter sweeps, or optimizer setup.
+---
+
+# CST 自动化（工作区版，CST 2025 实测）
+
+## 环境事实（勿改）
+
+- CST Studio Suite 2025（2025.0 Release 2024-08-30）；安装根由 `CST_ROOT` 指定，否则自动探测 `C:\Program Files*\CST Studio Suite*` / `D:\CST Studio Suite*`
+- Python：系统 Python 3.10.2 即可（`_cst_interface.cp310` 可用），**无需** CST 自带 Python
+- 导入（runner 已内置两处 sys.path）：`AMD64\python_cst_libraries`（`cst` 包）+ `AMD64`（`_cst_interface`）
+- API 启动的 DE 处于 quiet/scripting 模式（`in_quiet_mode() == True`）：会显示
+  "Quiet/Scripting mode is active" 通知框，属正常现象，不影响自动化
+- 工程默认目录：`~/CST/output/<名称>/`（`new_project("名称")` 自动处理；可用环境变量 `CST_OUTPUT_ROOT` 改）
+
+## 执行库
+
+`scripts/cst_runner.py`（移植自 Neil2DP/cst-paper-sim-skills，MIT；本机修复与增补，2026-09-16 实测）。
+
+把整个目录放到你的载具技能根下即可，三种都是 `<技能根>/cst-automation/SKILL.md`：
+DSH = `.dsh/skills/`、OpenCode = `.opencode/skills/`、Claude Code = `~/.claude/skills/`。
+
+```python
+import sys
+sys.path.insert(0, r"<本技能目录>\scripts")
+from cst_runner import CSTRunner, cleanup_cst
+
+r = CSTRunner().new_project("my_project")      # 或 new_project(r"D:\...\dir")
+r.add_brick("pec", (-10, -5, 0), (10, 5, 2), material="PEC")
+r.set_background_vacuum()                      # ⚠️ 必须先于端口！
+r.set_boundary(xmin="electric", xmax="electric", ymin="electric",
+               ymax="electric", zmin="electric", zmax="open")
+r.set_frequency_range(8.2, 12.4)
+r.add_waveguide_port(1, (-10, -5, 0), (10, 5, 0), orientation="zmin", modes=1)
+r.add_standard_monitors([10.0])                # 远场+E场+H场（求解前！）
+r.rebuild()
+ok = r.run_time_domain_solver(timeout=1200)    # 内部先 Mesh.Update 再同步 run_solver
+r.export_result(r"1D Results\S-Parameters\S1,1", "s11.txt", must_contain="S1,1")
+r.save()
+r.close()
+cleanup_cst()                                  # 收尾：关闭 CST 进程
+```
+
+方法速查见 `references/cst-interface-guide.md`。
+
+## 标准工作流
+
+1. **开工检查**：确认无其他 CST 会话（`running_des()`）；发现用户手动开的 CST → 停手问用户
+2. **连接/新建**：`CSTRunner().new_project("名称")` 或 `connect_existing()`
+3. **建模/改参**：`add_history()`（VBA 字符串）批量追加 → 一次 `rebuild()`；参数用 `set_parameter()`
+4. **物理设置**：`set_background_vacuum()`（**先于端口**）→ `set_boundary()` → `set_frequency_range()`
+5. **监视器**：`add_standard_monitors([...])`（**必须在求解前**，求解后不可补）
+6. **求解**：`run_time_domain_solver()`（同步，报真实错误；失败返回 0）
+7. **导出**：S 参数 `export_result(..., must_contain=...)`；远场 `export_farfield_csv()`；场点云 `export_field_ascii()`
+8. **存盘**：`save()`
+9. **收尾**：`close()` + `cleanup_cst()`；汇报只给产出文件路径 + 状态标签
+
+## 幂等与扫参账本（2026-11-30 增补）
+
+- **重跑建模脚本不会叠出双份几何**：`add_history()` 默认幂等——同一条 `(header, VBA)` 已在工程 history 里、
+  或同名实体已存在，就跳过并记进 `r.duplicates_skipped`（收尾可据此汇报这次补了几条）。要叠两份用
+  `on_duplicate="allow"`。⚠️ 必须这样：同一条 `Create` 执行两次会多出一份实体，而 `shape_exists()`
+  仍返回 True——看着正常、S 参数却是错的，这种「静默双份」是最贵的 bug
+- **扫参有账本、能续跑**：`sweep_parameter(..., manifest=..., resume=True)` 每点原子写
+  `<export_dir>\_sweep_<参数>.json`（value → 文件 → status/错误原文），崩在第 17/20 个也只丢最后一点；
+  重跑同一命令自动跳过已 ok 且文件仍在的点。**别用裸 for 循环扫参**——崩了值→文件映射只活在 stdout 里
+
+## 单实例独占纪律
+
+- 同一时刻只允许一条自动化链操作 CST；开工查进程、收尾清场，缺一不可
+- `new_project()` 先抢 `%TEMP%\cst_runner.lock`（记 pid / 开始时间 / 工程名）：另一条**活着的**链正在跑就直接
+  抛错并打印持有者，不会两个 CST 实例互相污染；持锁进程已死则自动接管（忘了收尾也不会卡死）。
+  要强跑用 `CSTRunner(force_lock=True)`（或环境变量 `CST_LOCK=0`，= 旧版无锁）——CST 双开吃内存且会互相破坏结果，别当默认。
+  注意 TEMP 被沙箱按会话隔离时锁只管本会话，跨会话互斥要把 `CST_RUNNER_LOCK` 指到同一路径
+- `cleanup_cst()` 默认**只关本进程新建/接管的 DE**（pid 用新建前后快照差集归属 + `connect_existing(adopt=True)` 接管），
+  用户手动打开的 CST 窗口不受影响；`cleanup_cst(only_owned=False)` 才是全杀，仅限本机独占时用
+- 若新建时进程快照失败，收尾会打印告警而**不**退化成全杀——看到告警需手动确认
+- `de.close()` 不保证进程退出（实测出现过残留 DE 进程），必须显式清理
+
+## 旧脚本兼容（2026-11-30 合版）
+
+早期版本（2026-09-17 那版）是**无锁、无幂等、无账本**的全自动行为。合版把新机制默认全开，
+但每个都能用环境变量单独关掉——老脚本一行不用改就能回到旧语义：
+
+| 环境变量 | 默认 | 置 0 后 = 旧版行为 |
+|---|---|---|
+| `CST_IDEMPOTENT` | 1 | `add_history()` 无条件追加，不跳过重复 |
+| `CST_LOCK` | 1 | 不抢 `cst_runner.lock`，不因另一条链在跑而报错（双开自负） |
+| `CST_SWEEP_RESUME` | 1 | `sweep_parameter()` 不读账本，全量重跑 |
+| `CST_OUTPUT_ROOT` | `~/CST/output` | 换工程根 |
+
+- `connect_existing(adopt=True)`（默认）：把连接时正在运行的 DE 记进归属，`cleanup_cst()` 会关掉它，
+  保持旧版「脚本跑完不留残进程」的收尾语义；要保住用户手动开的窗口就 `connect_existing(adopt=False)`
+- 升级到本版后，老脚本 import 的仍是同一份 `cst_runner.py`，所以「回到旧行为」靠上面几个开关，不要去复制旧文件覆盖
+
+## 结果状态标签（汇报必附）
+
+| 标签 | 含义 |
+|---|---|
+| model-built-not-solved | 几何已建，未完成求解 |
+| solver-failed | 求解失败 |
+| export-failed | 求解完成但导出缺失/无效 |
+| CST-validated | 几何+端口+求解+导出全过验收 |
+| CST-regressed | 新结果差于历史已完成的权威结果 |
+
+## 坑清单（本机实测，2026-09-16）
+
+| 现象 | 原因 | 对策 |
+|---|---|---|
+| S11≈0dB 且 S21≈-40dB（物理错误） | 未设背景延伸，端口被吸到延伸后的计算域边界外 | 端口前必须 `set_background_vacuum()` |
+| 导出文件里是上一条曲线 | `SelectTreeItem` 对错误路径静默失败 | 导出后用 `must_contain` 校验表头 |
+| 远场 ASCIIExport 报 "No plot data available" | 远场不能走树导出 | 用 `export_farfield_csv()`（FarfieldPlot 列表 API） |
+| `GetProjectPath()` 报缺参数 | CST 2025 该 API 需要参数 | 用 `project.filename()`（runner 已修） |
+| 优化器参数数为 0 | 未初始化参数列表 | 先 `Optimizer.InitParameterList` 再 `SelectParameter` |
+| `start_solver()` 报 "Unknown error" | 异步启动吞掉真实错误 | 用同步 `run_solver()`（runner 已封装） |
+| 参数按名读取报 bad lexical cast | 读参数按索引（0 起） | 用 `get_parameters()` |
+| `de.active_project` 拿不到对象 | 它是方法 | 调用 `active_project()`（runner 已修） |
+
+**踩到新坑 → 先往 `references/lessons.md` 追加一条再继续**（可 grep 的现象 + 一句话根因 + 改了哪一处 + 怎么验证）。
+这张表只收「已收敛、可速查」的结论；排障过程留在 `solver-troubleshooting.md` / `lessons.md`，别往本文件搬。
+
+## 参考文件
+
+- `references/cst-interface-guide.md` — VBA 命令速查与已验证配方（**第 1–12 节为上游移植、本机未逐条复验**；
+  第 13 节与文末「本机增补」才是本机实测。冲突时实测 > runner 源码 > 上游正文）
+- `references/lessons.md` — 踩坑账本（append-only；**新坑先写这里**再继续）
+- `references/solver-troubleshooting.md` — 求解器排障（含端口悬浮诊断）
+- `references/project-layout.md` — .cst 工程内部结构

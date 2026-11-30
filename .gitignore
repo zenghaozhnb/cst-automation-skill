@@ -1,0 +1,24 @@
+# 本地运行产物（CST 工程、导出数据、锁文件）不纳入版本库
+*.cst
+*.mod
+*.par
+*.log
+Export/
+output/
+results/
+*.json.tmp
+*.lock
+cst_runner.lock
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
