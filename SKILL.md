@@ -58,7 +58,8 @@ cleanup_cst()                                  # 收尾：关闭 CST 进程
 
 1. **开工检查**：确认无其他 CST 会话（`running_des()`）；发现用户手动开的 CST → 停手问用户
 2. **连接/新建**：`CSTRunner().new_project("名称")` 或 `connect_existing()`
-3. **建模/改参**：`add_history()`（VBA 字符串）批量追加 → 一次 `rebuild()`；参数用 `set_parameter()`
+3. **建模/改参**：`add_history()`（VBA 字符串）批量追加 → 一次 `rebuild()`；参数用 `set_parameter()`；
+   建完必跑 `r.assert_model(params=[...], solids=[...])`（VBA 会静默失败，见坑清单末行）
 4. **物理设置**：`set_background_vacuum()`（**先于端口**）→ `set_boundary()` → `set_frequency_range()`
 5. **监视器**：`add_standard_monitors([...])`（**必须在求解前**，求解后不可补）
 6. **求解**：`run_time_domain_solver()`（同步，报真实错误；失败返回 0）
@@ -130,6 +131,7 @@ cleanup_cst()                                  # 收尾：关闭 CST 进程
 | `start_solver()` 报 "Unknown error" | 异步启动吞掉真实错误 | 用同步 `run_solver()`（runner 已封装） |
 | 参数按名读取报 bad lexical cast | 读参数按索引（0 起） | 用 `get_parameters()` |
 | `de.active_project` 拿不到对象 | 它是方法 | 调用 `active_project()`（runner 已修） |
+| 建模"成功"、求解 rc=1、导出正常，但 `min\|S11\|` 只有 −0.01 dB（全带 ≈0 dB），`get_parameters()` 比声明少一个 | CST 的 VBA **静默失败**：参数名大小写不敏感，已有 `D` 时再建 `d` 被丢弃，引用 `d` 的几何表达式失效 → 探针/端口建在错误位置 | build 后 `r.assert_model(params=[...], solids=[...])`；参数名双字母起步（`dp` 而非 `d`） |
 
 **踩到新坑 → 先往 `references/lessons.md` 追加一条再继续**（可 grep 的现象 + 一句话根因 + 改了哪一处 + 怎么验证）。
 这张表只收「已收敛、可速查」的结论；排障过程留在 `solver-troubleshooting.md` / `lessons.md`，别往本文件搬。

@@ -581,11 +581,36 @@ class CSTRunner:
         return self.add_history(f"Add {b} into {a}", vba)
 
     def shape_exists(self, name: str, component: str = COMPONENT) -> bool:
-        """查询某几何体是否存在（注意要带组件前缀）。"""
+        """查询某几何体是否存在。name 传**裸名**（如 "patch"），不要带 "component:" 前缀。"""
         return self.m.Solid.DoesExist(f"{component}:{name}")
 
     def num_shapes(self) -> int:
         return self.m.Solid.GetNumberOfShapes()
+
+    # -------------------------------------------------------------- 建模自检（E1 前置）
+    def verify_model(self, params=(), solids=()) -> dict:
+        """检查声明的参数与几何体是否真的建出来了。
+
+        CST 的 VBA 失败不一定抛异常：参数名大小写冲突（已有 "D" 时再建 "d"）、
+        表达式引用了不存在的参数，都会静默失效 —— 实体仍在、求解仍成功，只是位置错了。
+        所以「add_history 没报错」不等于模型对了。返回 {"missing_params": [...], "missing_solids": [...]}，
+        两个列表都空才算完整。参数名大小写不敏感，这里也按小写匹配。
+        """
+        have = self.get_parameters()
+        lower = {str(k).lower() for k in have}
+        missing_p = [p for p in params if str(p).lower() not in lower]
+        missing_s = [s for s in solids if not self.shape_exists(s)]
+        return {"missing_params": missing_p, "missing_solids": missing_s}
+
+    def assert_model(self, params=(), solids=()) -> "CSTRunner":
+        """verify_model 的抛错版：缺参数或实体直接 RuntimeError，别带着坏模型去求解。"""
+        bad = self.verify_model(params, solids)
+        if bad["missing_params"] or bad["missing_solids"]:
+            raise RuntimeError(
+                "模型不完整: 缺参数 %s, 缺实体 %s —— 多半是 VBA 静默失败，"
+                "检查参数名大小写冲突（见 references/paper-to-model.md 第三步半）"
+                % (bad["missing_params"], bad["missing_solids"]))
+        return self
 
     # ------------------------------------------------------------------ 物理设置
     def set_background_vacuum(self, spacing=None, **sides) -> "CSTRunner":

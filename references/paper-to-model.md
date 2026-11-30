@@ -68,20 +68,67 @@
 
 **阻断型缺失**（拓扑、主尺度、端口类型、激励方式）不是 missing，是「停下来问人」。
 
+状态说的是「这个数有多准」，还有第二维——**它从哪来**：
+
+| 来源等级 | 出处 | 处理 |
+|---|---|---|
+| A | 论文原文（正文 / 参数表 / 图上标注） | 直接 `confirmed` |
+| B | 二手：前次报告、复现笔记、综述转述 | 标 `confirmed`，汇报里注明 `[B]` |
+| C | 从旧脚本 / 旧工程反推 | 一律降为 `estimated`，并写明「反推」 |
+
+手头常常没有论文原文（只有上次的 report.md），这时所有 `confirmed` 实际是 B 级——不标注就会让下一个读者以为对照过原文。
+
 ## 第三步：落进 runner（命名即状态）
 
 ```python
 r = CSTRunner().new_project("paper2016_fig5")
-r.set_parameter("L", 40)          # confirmed：原名
-r.set_parameter("r", 1.2)         # estimated：原名，状态记在 plan 里
-r.set_parameter("ass_t", 0.5)     # assumed：加 ass_ 前缀
-r.set_parameter("miss_h", 1.0)    # missing 但必须给值：加 miss_ 前缀
+
+# 1) 先声明参数，再让几何引用表达式 —— 这样 get_parameters() 能证明值真进了模型
+r.add_history("params", "\n".join([
+    'MakeSureParameterExists "W", "63"',
+    'MakeSureParameterExists "Dp", "37.8"',
+    'MakeSureParameterExists "ass_gap", "1.0"',   # assumed：加 ass_ 前缀
+]))
+
+r.add_history("patch", (
+    'With Brick\n .Reset\n .Name "patch"\n .Component "component1"\n .Material "PEC"\n'
+    ' .Xrange "-W/2", "W/2"\n .Yrange "-W/2", "W/2"\n .Zrange "h", "h+t"\n'
+    ' .Create\nEnd With'))
 ```
 
 - 前缀不是洁癖：`get_parameters()` 和最终导出报告一眼就能看出「哪几个数是猜的」，评审/导师问起来不用翻笔记
 - 每条几何一条 header，header 带出处：`r.add_history("fig3 walls", vba)`
 - 固定顺序：材料 → 几何 → 布尔 → 背景 → 边界 → 频段 → 端口 → 监视器 → 网格 → 求解
   （背景必须在端口前，见 `SKILL.md` 坑清单第一条）
+
+### 参数名三条硬规则（实测踩过）
+
+1. **大小写不敏感。** 已声明 `D` 时再 `MakeSureParameterExists "d","16"` 会**静默无操作**（不报错、不新增、不改值）；
+   而 `r.set_parameter("dp", 16)` 在已有 `Dp` 时会**静默覆盖**成 16 并沿用原名 `Dp`。两种都不会抛异常。
+2. **别用单字母。** `d`/`t` 这类名字撞车概率极高（厚度 `t` 与铜箔 `t` 就是一次真实事故）；双字母起步：`Dp`、`Wp`、`ass_gap`。
+3. **`set_parameter()` 会自动创建**（`StoreParameter`），不需要先 `MakeSureParameterExists`；但**表达式几何**里的参数仍建议显式声明，
+   声明比隐式创建多一层「值真的进去了」的证据。
+
+## 第三步半：三项断言（不做就等于没验）
+
+CST 的 VBA 执行**不保证**「命令失败就抛异常」。参数名冲突、表达式引用未定义参数，结果都是静默失效：
+`add_history()` 不报错、`rebuild()` 正常、实体甚至还在——只是位置/尺寸错了。所以每次 build 完必查：
+
+```python
+bad = r.verify_model(
+    params=["W", "Dp", "h", "t", "ass_gap"],
+    solids=["ground", "substrate", "patch", "pin1", "pin2", "pin3", "pin4", "probe"],
+)
+# {"missing_params": [...], "missing_solids": [...]}；两个都空才continue
+assert not (bad["missing_params"] or bad["missing_solids"]), bad
+# 或者一步到位：r.assert_model(params=[...], solids=[...])   # 缺失即 RuntimeError
+
+# 3) 端口两端要各落在一块导体上（落在空气里同样能求解成功，只是 S11 全带 ≈0 dB）
+```
+
+- `shape_exists("patch")` 传**裸名**；写成 `"component1:patch"` 会拼成双前缀而恒返回 False
+- 第三项没有通用 API，做法是导出 S11 后看是否真出现谐振（判据见 `evidence-and-validation.md` 的「单端口缺口」）
+
 
 ## 必须停下来问人的五种情况
 
@@ -96,7 +143,8 @@ r.set_parameter("miss_h", 1.0)    # missing 但必须给值：加 miss_ 前缀
 ```
 状态：model-built-not-solved    证据：E1
 目标：Fig. 5 的 S11
-参数：confirmed 8 / estimated 2 / assumed 3 / missing 1
+参数：confirmed 8 / estimated 2 / assumed 3 / missing 1（来源 A 6 / B 5 / C 3）
+断言：参数齐 / 实体齐 / 端口处有谐振
 文件：work/xxx.py，output/xxx/xxx.cst
 未验证：ass_* 三项、图 3 的 r
 下一步：跑求解器，然后做 E2（无源性 + 网格收敛）
@@ -111,3 +159,4 @@ r.set_parameter("miss_h", 1.0)    # missing 但必须给值：加 miss_ 前缀
 - 用「和论文曲线看起来像」当验证（E3 要的是偏差数字，见 `evidence-and-validation.md`）
 - 反复重建同一模型却不记录假设，每次都在同一个不确定处打转
 - 首轮结果直接写成「复现成功」
+- 看到 S11 全带 ≈0 dB 就开始调匹配网络——那是端口没接到结构，不是「匹配差」（真事，见 lessons 2026-11-30）

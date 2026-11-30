@@ -147,7 +147,7 @@ except RuntimeError as e:
 check("CST_LOCK=0 时锁文件仍是别人的", json.loads(LOCK.read_text(encoding="utf-8"))["project"] == "other-chain")
 drop_lock()
 
-print("E. connect_existing 接管清理（早期版本收尾语义）")
+print("E. connect_existing 接管清理（项目一收尾语义）")
 R6 = reload_runner(CST_LOCK="1")
 
 
@@ -195,6 +195,25 @@ r8 = fake_runner(R8)
 r8.sweep_parameter("L", [1, 2], "1D Results\\S-Parameters\\S1,1", str(WORK / "s11_L{value}.txt"))
 check("resume 关（旧版）：两个点都真跑", [c for c in r8.calls if c[0] == "param"] == [("param", 1), ("param", 2)],
       r8.calls)
+
+print("G. 建模自检 verify_model / assert_model")
+r9 = fake_runner(R)
+r9.get_parameters = lambda: {"W": "63", "Dp": "37.8"}
+r9.shape_exists = lambda n: n in {"ground", "patch"}
+check("缺参数与缺实体都能报出来",
+      r9.verify_model(params=["W", "L"], solids=["ground", "probe"]) ==
+      {"missing_params": ["L"], "missing_solids": ["probe"]},
+      r9.verify_model(params=["W", "L"], solids=["ground", "probe"]))
+try:
+    r9.assert_model(params=["W"], solids=["probe"])
+    raised = False
+except RuntimeError as e:
+    raised = "模型不完整" in str(e)
+check("assert_model 缺实体抛 RuntimeError", raised)
+check("参数名大小写不敏感", r9.verify_model(params=["w", "DP"], solids=["patch"]) ==
+      {"missing_params": [], "missing_solids": []})
+r9.shape_exists = lambda n: True
+check("齐全时 assert_model 返回自身", r9.assert_model(params=["W"], solids=["ground"]) is r9)
 
 drop_lock()
 print()
