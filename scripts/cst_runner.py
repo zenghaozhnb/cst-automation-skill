@@ -974,7 +974,13 @@ class CSTRunner:
 
     # ------------------------------------------------------------------ 求解
     def update_mesh(self) -> int:
-        """生成/更新六面体网格（求解前必须）。返回网格单元数。"""
+        """生成/更新六面体网格（求解前必须）。返回网格单元数。
+
+        ⚠️ 2026-11-30 实测：**同一工程内**先 `update_mesh()`、再改 `set_frequency_range()`
+        后再次调用，返回的单元数不变（`Mesh.Update` 复用已生成的网格；CST 2025 也没有
+        `Mesh.Reset` 可用，调用会抛 `Method or property not found`）。
+        要真正换网格密度做收敛对照，只能开**两个工程**各按自己的 fmax 从头建一遍：
+        同一模型 fmax 3.0 → 75,600 单元，fmax 3.2 → 79,920 单元。"""
         self.m.add_to_history("Update mesh", "Mesh.Update")
         self.m.full_history_rebuild()
         return self.m.Mesh.GetNumberOfMeshCells()

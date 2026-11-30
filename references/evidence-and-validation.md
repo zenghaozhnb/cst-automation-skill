@@ -38,7 +38,7 @@
 | 端口一致性 | 通带内波导端口 `S11 < −15 dB` | 端口尺寸/位置错，或背景延伸没设 |
 | 频率极限 | `f→0`、`f→∞` 行为合理（不会突然跳变） | 单位（mm vs m）或时间步错 |
 | 尺度缩放 | 全尺寸 ×k → 频响整体平移 1/k | 材料或边界错 |
-| 网格收敛 | 粗/细两次的最大差 <1 dB | 结果不可引用，先加密 |
+| 网格收敛 | 谐振偏移 <0.5% + 深度差 <1 dB + 带内均值 <1 dB（三个一起看，见下） | 结果不可引用，先加密 |
 | 损耗单调 | 有耗材料下 `|S11|²+|S21|²` 随损耗单调下降 | 材料参数没生效 |
 
 ### 单端口 / 天线：上面这张表有一半不适用
@@ -58,18 +58,34 @@
 
 ```python
 # 网格密度由 fmax 控制（CST 2025 自动化通道里 set_mesh_cells_per_wavelength 无效）
-r.set_frequency_range(8.2, 12.4)
-cells_lo = r.update_mesh()
-rc = r.run_time_domain_solver(timeout=1200)
-r.save_as("variant_lo.cst")
-
-r.set_frequency_range(8.2, 12.4 * 1.3)   # 提密度：把 fmax 抬高
-cells_hi = r.update_mesh()
-rc = r.run_time_domain_solver(timeout=1200)
-r.save_as("variant_hi.cst")
+for tag, fmax in (("lo", 12.4), ("hi", 12.4 * 1.3)):
+    r = CSTRunner().new_project("mesh_" + tag)   # ⚠️ 必须开新工程，见下
+    build(r)
+    r.set_frequency_range(8.2, fmax)
+    r.rebuild()
+    cells = r.update_mesh()
+    rc = r.run_time_domain_solver(timeout=1200)
+    r.export_result(r"1D Results\S-Parameters\S1,1", f"S11_{tag}.txt", must_contain="S1,1")
+    r.save(); r.close(); cleanup_cst()
 ```
 
-两次导出同一频点比较，`max|ΔdB| < 1` 才算收敛；把 `cells_lo` / `cells_hi` 记进汇报。
+⚠️ **必须在两个工程里各建一次网格**（2026-11-30 实测）：同一工程内 `Mesh.Update`
+复用它已经生成的网格，改完 fmax 再调用单元数一点不变（75,600 对 75,600），
+CST 2025 也没有 `Mesh.Reset` 可以强制重建（调用抛 `Method or property not found`）。
+跨工程同一个模型：fmax 3.0 → 75,600 单元、3.2 → 79,920 单元。
+
+**怎么判读这一对结果**（陷波型 S11 别只看 dB 最大值）：同一模型上粗/细网格
+`max|ΔdB|` 可以到 13.9 dB，几乎全部来自陷波底部——那里 dB 对频率极敏感，
+频率挪 0.3% 就是 2 dB。所以判据是三条一起看：
+
+| 指标 | 收敛阈值 | 本轮实测（Zhang 2016 主设计） |
+|---|---|---|
+| 谐振频率偏移 | < 0.5% | 2.8792 → 2.8886 GHz（+0.33%），过 |
+| 陷波深度 | 差 < 1 dB | −33.25 → −35.43 dB（2.2 dB），**没过** |
+| 带内均值（去掉陷波 ±0.05 GHz） | < 1 dB | 1.30 dB，**没过** |
+
+结论：这套模型在 8 万单元级还没收敛到底部深度，报数时应写「细网格 −35.4 dB（79,920 单元）」，
+并说明粗网格底部偏浅 2 dB，不要把两次的差当成模型误差。
 
 ## E3 对齐（只有做了这一步才能叫复现）
 

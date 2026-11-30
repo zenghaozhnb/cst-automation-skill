@@ -17,6 +17,7 @@
 
 | 日期 | 现象（可直接 grep 的错误文本） | 根因 | 修复 | 验证方式 |
 |---|---|---|---|---|
+| 2026-11-30 | 同一工程里改完 `set_frequency_range` 再 `update_mesh()`，单元数**一模一样**（75,600）；想强制重建网格调 `Mesh.Reset` 报 `Method or property not found` | `Mesh.Update` 只复用它已经生成的网格，频率变化不会让网格失效；CST 2025 的 VBA 里没有 `Mesh.Reset` 这个方法 | 网格收敛要开**两个工程**（两次 DE）：每个工程用各自的 fmax 从头建模、从头建网格；`update_mesh()` docstring 已写明这一点 | 跨工程：fmax 3.0 → 75,600 单元、3.2 → 79,920（×1.057）；谐振 2.879→2.889 GHz、深度 −33.25→−35.43 dB |
 | 2026-11-30 | 求解 rc=1、导出 1001 点，但 `min\|S11\| = -0.006 dB`（全带约 0 dB）；`get_parameters()` 比声明少一个（8 个里只有 7 个） | 参数名大小写不敏感：先声明 `D`（37.8）再 `MakeSureParameterExists "d","16"` 被静默丢弃；引用 `d` 的几何表达式失效，探针建到错误位置，端口等于空接。CST 的 VBA 对这类错误不抛异常 | 参数改双字母（`dp`）；build 后强制 `r.verify_model(params=[...], solids=[...])` / `r.assert_model(...)`，缺参数或缺实体直接抛错 | 改名前 92,352 网格 / −0.006 dB；改名后 79,920 网格 / **−35.43 dB @ 2.8886 GHz**，与报告 −35.4 dB 对上 |
 | 2026-11-30 | `shape_exists("component1:patch")` 恒返回 False，实体明明存在 | 该 API 内部已拼 `component:` 前缀，传带前缀的名字会拼成双前缀 | 传裸名：`shape_exists("patch")`（`verify_model` 已按此约定） | 建一个圆柱后两种写法各查一次：裸名 True、带前缀 False |
 | 2026-11-30 | `ERROR: Error during construction of pre-conditioner. Not enough memory.`（伴随 `Terminated on unknown error`，`run_time_domain_solver` 返回 0），同一模型 9,856 单元必失败、8,208 单元通过 | 本会话可用内存只有约 1.77 GB；TD 求解器预条件器在计算域过大时直接失败，CST 又把它包成「unknown error」，看不出是内存 | 缩计算域（L 40→15 mm、`set_background_vacuum(zmax=3)`）把网格压到 8k 级；开跑前用 `Get-Counter '\Memory\Available MBytes'` 看余量，<2 GB 先缩模型再求解 | 缩域后同一脚本求解 77 s、返回 1、导出 1,001 点，S11@10 GHz = −24.9 dB |
