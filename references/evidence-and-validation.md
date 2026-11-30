@@ -103,6 +103,42 @@ CST 2025 也没有 `Mesh.Reset` 可以强制重建（调用抛 `Method or proper
    不要挑对自己有利的那一列。手头只有二手报告（没原文）时，这一档实际是「与上次工作对齐」而不是「与论文对齐」，
    用词要跟着降级。
 
+### 天线类还要多做一步：主平面切面对齐
+
+只看一个切面的 `max` 会漏掉「主瓣偏了 / 两个面不一致」。做法：同一个远场监视器，
+取 phi=0° 与 phi=90° 两条切面，θ 从 −180° 扫到 180°（步长 ≤2°），逐面报四件事：
+
+| 要报的 | 判据 |
+|---|---|
+| 峰值方向 | 两个面都在轴向（θ 在 ±5° 内），侧射天线不该斜 |
+| 轴向电平 | 两面相等（差 <0.2 dB）；不等说明主瓣不在正上方 |
+| 3 dB 波束宽度 | 各面一个数，别只报平均 |
+| 前后比 / 镜像对称 | 对称结构的两侧应镜像；不对称要先解释 |
+
+```python
+# 逐点取数（比 VBA 直接写文件好调试；两套路径结果一致，任选）
+vba = ('Sub Main()\nDim th As Double\n'
+       'SelectTreeItem "Farfields\\%s"\n'
+       'With FarfieldPlot\n .Reset\n .SetPlotMode "Directivity"\n'
+       ' .SetScaleLinear "True"\n .Origin "bbox"\n .AlignToMainLobe "False"\n'
+       ' .UseFarfieldApproximation "True"\nEnd With\n'
+       'For th = -180 To 180 Step 2\n  FarfieldPlot.AddListItem(th, %g, 0)\nNext th\n'
+       'FarfieldPlot.CalculateList ""\nEnd Sub') % (name, phi)
+r.m._execute_vba_code(vba)
+db = {th: 10 * math.log10(float(r.m.FarfieldPlot.GetListItem(i, "spherical abs")))
+      for i, th in enumerate(range(-180, 181, 2))}
+# name = farfield 叶子名（不含 "Farfields\\" 前缀），从 list_3d_results()["Farfields"] 取
+```
+
+⚠️ **两个主平面波束宽度差一倍是正常的，别急着当 bug**（2026-11-30 实测）：Zhang 2016 那个方形贴片
+（63×63 mm，探针偏在 +y）上，phi=0° 宽 68°、phi=90° 只有 34°，而两面峰值电平完全一样。
+把探针从 +y 挪到 +x，两条曲线**整体互换**（68/34 对调），说明窄面永远跟着**馈电轴**。
+判据顺序：① 两面峰值是否都到轴向 → ② 轴向电平是否相等 → ③ 只在不相等时才怀疑几何/端口。
+另一个同类假警报：窄面里 ±120° 附近差 13 dB 也不是错，那是深零点一侧被馈电偏心抬起来的旁瓣。
+
+⚠️ 单切面的 max ≠ Dmax：`AlignToMainLobe "False"` + 2° 步长会漏掉峰顶，而斜置模型的主瓣本就不在 θ=0。
+报「峰值方向性」用 3D 最大值（或 `AlignToMainLobe "True"` 后再取），切面只用来比形状。
+
 ## 与状态标签的关系
 
 | 状态标签 | 最低证据档 | 换言之 |
