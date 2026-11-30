@@ -19,7 +19,7 @@
 |---|---|---|---|---|
 | 2026-11-30 | 重跑建模脚本后模型里同一 `.Name` 有两份实体，`shape_exists()` 仍返回 True，S 参数整体偏移 | `add_history()` 无条件追加，脚本里的 `Create` 被重放两遍 | `add_history()` 默认幂等（history 规范化比对 + `Solid.DoesExist`），要叠两份才用 `on_duplicate="allow"` | `test_idempotent_sweep.py` 20 项：整段 build 跑两遍 history 仍 3 条，第二遍拦 3 条 |
 | 2026-11-30 | `connect_existing()` 之后 `cleanup_cst()` 不杀进程，DE 残留越积越多 | 归属集合只记 `new_project()` 新建的 pid；接管来的实例不在里面（早期版本是全杀，所以没暴露） | `connect_existing(adopt=True)` 默认把连接时的 DE 记进归属；`adopt=False` 保留「不动用户窗口」 | `test_compat.py` E 段：adopt=True 后 pid 进 `_OWNED_PIDS`，adopt=False 不记 |
-| 2026-11-30 | 老脚本照旧跑却撞上锁/被跳过：`CST 自动化锁被占用：pid=...`、`跳过重复 history: ...` | 新机制（锁/幂等/账本）默认全开，项目一那版没有这些机制 | 三个环境变量 `CST_IDEMPOTENT` / `CST_LOCK` / `CST_SWEEP_RESUME` 置 0 即逐个回到旧语义，脚本不用改 | `test_compat.py` 21 项：置 0 下同条追加两次、不抢锁、账本不生效 |
+| 2026-11-30 | 老脚本照旧跑却撞上锁/被跳过：`CST 自动化锁被占用：pid=...`、`跳过重复 history: ...` | 新机制（锁/幂等/账本）默认全开，早期版本没有这些机制 | 三个环境变量 `CST_IDEMPOTENT` / `CST_LOCK` / `CST_SWEEP_RESUME` 置 0 即逐个回到旧语义，脚本不用改 | `test_compat.py` 21 项：置 0 下同条追加两次、不抢锁、账本不生效 |
 | 2026-09-16 | S11≈0 dB 且 S21≈-40 dB（数值"太漂亮"，物理上错） | 未设背景延伸，端口被吸到延伸后的计算域边界外，模式算不出来 | 端口前必须 `set_background_vacuum()` | 同一模型重跑，S11 回到 -20 dB 量级 |
 | 2026-09-16 | 导出文件里是上一条曲线（路径写错也不报错） | `SelectTreeItem` 对错误路径静默失败，ASCIIExport 导出上一次选中项 | `export_result(..., must_contain="S1,1")` 校验表头 | 故意传错路径，函数返回 False |
 | 2026-09-16 | 远场 `ASCIIExport` 报 `No plot data available` | 远场不能走结果树导出，树里没有对应的选中项 | 改用 `export_farfield_csv()`（FarfieldPlot 列表 API） | 导出文件非空且首行有角度列 |

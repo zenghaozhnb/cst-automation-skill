@@ -107,7 +107,7 @@ _LOCK_PATH = Path(os.environ.get("CST_RUNNER_LOCK", str(Path(tempfile.gettempdir
 
 # --------------------------------------------------------------------------- #
 # 旧脚本兼容开关（2026-11-30 合版）。
-# 项目一实质在用的那版（2026-09-17）是无锁、无幂等、无账本的全自动行为：
+# 早期版本（2026-09-17）是无锁、无幂等、无账本的全自动行为：
 # 新机制默认全开，但每一个都能用环境变量单独关掉，老脚本一行不用改就能回到旧语义。
 # --------------------------------------------------------------------------- #
 def _env_on(name: str, default: bool = True) -> bool:
@@ -211,7 +211,7 @@ def _write_json_atomic(path: Path, data) -> None:
 
 
 def default_project_dir(name: str) -> Path:
-    """默认工程目录：<CST_OUTPUT_ROOT>/<name>（默认 D:\\OpenCode\\CST\\output\\<name>）。"""
+    """默认工程目录：<CST_OUTPUT_ROOT>/<name>（默认 ~/CST/output/<name>）。"""
     return DEFAULT_OUTPUT_ROOT / name
 
 
@@ -295,7 +295,7 @@ class CSTRunner:
     def new_project(self, project_dir: str | os.PathLike) -> "CSTRunner":
         """新建一个 MWS（高频）工程。
 
-        project_dir 可以是纯名称（自动放到 D:\\OpenCode\\CST\\output\\<名称>）
+        project_dir 可以是纯名称（自动放到 ~/CST/output/<名称>）
         或目录路径（不存在则创建）。
 
         会先抢 `%TEMP%\\cst_runner.lock`：另一条活着的链正在跑时直接抛 RuntimeError，
@@ -329,7 +329,7 @@ class CSTRunner:
     def connect_existing(self, adopt: bool = True) -> "CSTRunner":
         """连接到已在运行的 CST 实例（复用，不新开）。若无实例则抛错。
 
-        adopt=True（默认，与项目一那版收尾语义一致）：把连接时正在运行的 DE 进程记进归属集合，
+        adopt=True（默认，与早期版本收尾语义一致）：把连接时正在运行的 DE 进程记进归属集合，
         `cleanup_cst()` 会一并关掉它们——脚本跑完不留残进程（旧版 cleanup 本来就是把 CST 全清掉）。
         不想动用户手动打开的窗口就 `connect_existing(adopt=False)`，此时收尾跳过、不杀任何进程。
         """
