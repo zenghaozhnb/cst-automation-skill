@@ -18,6 +18,10 @@
 - [ ] `run_time_domain_solver()` 返回 >0（返回 0 = 求解器失败，别当成功）
 - [ ] 导出文件存在且 >1 KB
 - [ ] `export_result(..., must_contain=...)` 校验通过（防「导出上一条曲线」）
+- [ ] **导出后回读校验通过**：`r.verify_export(out_file, tree_item)` 返回 `ok=True`，且 `points_file == points_result`。
+      它用 `cst.results.ProjectFile` 离线读同一个结果项（不需要 CST 在运行），逐点比 dB / 频率轴 / 点数——
+      `must_contain` 只证明「文件里有那串字」，证明不了没截断、没导错列。判据：`max_db_diff ≤ 0.05`、
+      `max_ghz_diff ≤ 1e-4`、点数完全相等（2026-11-30 起为默认纪律）
 - [ ] 输出里没有 `ERROR:` / `Terminated on unknown error` / `Not enough memory`
 - [ ] **参数与实体断言全过**：`r.verify_model(params=[...], solids=[...])` 两个列表都空
       （VBA 会静默失败，不查就等于没建；判据见 `paper-to-model.md` 第三步半）
@@ -27,6 +31,23 @@
       <10 万网格（实测 98,000 网格级会报 `Not enough memory`，82,000 级能跑）
 
 ⚠️ **E1 全过 ≠ 模型对。** 下节的第一条判据就是为这个缺口设的。
+
+### 存盘与工程完整性（上游 trap T3，本机实测未复现）
+
+cst-runtime-cli 的守卫层声称「远场导出之后 `save()` 会损坏工程，必须 `save=False`」。2026-11-30 在本机
+CST 2025 上按最坏顺序实测（WR-90 小模型，远场监视器 10 GHz）：
+
+| 步骤 | 结果 |
+|---|---|
+| `export_farfield_csv()` → `save()` → `close()` | 远场 CSV 1035 B，无报错 |
+| `cst.results.ProjectFile` 离线读 S11 | 1001 点，min −27.45 dB，完好 |
+| `DesignEnvironment.open_project()` 重开 | 成功，远场叶子 `Farfields\farfield (f=10) [1]` 仍在 |
+| 重开后再导出一次远场 | 成功，1035 B |
+
+结论：**本机不复现，正常 `save()` 即可**。但「工程是否完好」有可复制的三件套检查——离线读一条 1D 结果、
+`open_project` 重开、重开后再导出一次远场；三者全过才算存盘可靠。上游的坑未必适用于你的版本，
+**用三件套验一次，比自己猜安全。**
+
 
 ## E2 清单（物理判据，挑适用的）
 

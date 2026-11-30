@@ -37,6 +37,7 @@ r.add_standard_monitors([10.0])                # 远场+E场+H场（求解前！
 r.rebuild()
 ok = r.run_time_domain_solver(timeout=1200)    # 内部先 Mesh.Update 再同步 run_solver
 r.export_result(r"1D Results\S-Parameters\S1,1", "s11.txt", must_contain="S1,1")
+r.verify_export("s11.txt", r"1D Results\S-Parameters\S1,1")   # 导出后回读校验（见下）
 r.save()
 r.close()
 cleanup_cst()                                  # 收尾：关闭 CST 进程
@@ -64,6 +65,9 @@ cleanup_cst()                                  # 收尾：关闭 CST 进程
 5. **监视器**：`add_standard_monitors([...])`（**必须在求解前**，求解后不可补）
 6. **求解**：`run_time_domain_solver()`（同步，报真实错误；失败返回 0）
 7. **导出**：S 参数 `export_result(..., must_contain=...)`；远场 `export_farfield_csv()`；场点云 `export_field_ascii()`
+   - **导出后必回读校验**：`r.verify_export("s11.txt", r"1D Results\S-Parameters\S1,1")`。它用 `cst.results.ProjectFile`
+     离线读同一个结果项（**不需要 CST 在运行**），逐点比 dB、比频率轴、比点数；`ok=False` 时 `reason` 直接说明
+     是截断、导错曲线还是工程没存盘。`must_contain` 只防「导出空文件」，防不了截断与列错
 8. **存盘**：`save()`
 9. **收尾**：`close()` + `cleanup_cst()`；汇报只给产出文件路径 + 状态标签 + **证据档**（E1/E2/E3）
 
@@ -88,6 +92,8 @@ cleanup_cst()                                  # 收尾：关闭 CST 进程
   用户手动打开的 CST 窗口不受影响；`cleanup_cst(only_owned=False)` 才是全杀，仅限本机独占时用
 - 若新建时进程快照失败，收尾会打印告警而**不**退化成全杀——看到告警需手动确认
 - `de.close()` 不保证进程退出（实测出现过残留 DE 进程），必须显式清理
+- **异常路径也要收尾**：脚本用 `try: ... finally: cleanup_cst(); release_lock()`。实测代价——一次失败脚本没走
+  finally，遗留的 DE 锁住了工程目录，下一次求解直接返回 0、锁文件挡住后续所有运行（2026-11-30）
 
 ## 旧脚本兼容（2026-11-30 合版）
 
@@ -132,6 +138,9 @@ cleanup_cst()                                  # 收尾：关闭 CST 进程
 | 参数按名读取报 bad lexical cast | 读参数按索引（0 起） | 用 `get_parameters()` |
 | `de.active_project` 拿不到对象 | 它是方法 | 调用 `active_project()`（runner 已修） |
 | 建模"成功"、求解 rc=1、导出正常，但 `min\|S11\|` 只有 −0.01 dB（全带 ≈0 dB），`get_parameters()` 比声明少一个 | CST 的 VBA **静默失败**：参数名大小写不敏感，已有 `D` 时再建 `d` 被丢弃，引用 `d` 的几何表达式失效 → 探针/端口建在错误位置 | build 后 `r.assert_model(params=[...], solids=[...])`；参数名双字母起步（`dp` 而非 `d`） |
+| 导出文件看着有数据，但点数是 598 而不是 1001 / 曲线是隔壁那一列 | ASCIIExport 被中断、或 `SelectTreeItem` 指到了别的图 | `r.verify_export(...)` 逐点比对；点数不等直接判失败 |
+| 上游说「远场导出后 `save()` 会损坏工程，必须 `save=False`」 | cst-runtime-cli 的 trap T3（跨版本现象） | **本机 CST 2025 未复现**（2026-11-30 实测：导出 → `save()` → 关闭 → `open_project` 重开 → 再导出远场，全成功、S11 1001 点完好）。正常 `save()` 即可；真遇到打不开的工程，再优先怀疑这一步 |
+| 脚本异常退出后下一次运行报「锁被占用」/求解返回 0 | 异常路径没走收尾 → DE 残留锁住工程目录、`cst_runner.lock` 也没释放 | 脚本一律 `try/finally`：`cleanup_cst()` + `release_lock()`；`new_project()` 遇到**已死**进程的锁会自动接管 |
 
 **踩到新坑 → 先往 `references/lessons.md` 追加一条再继续**（可 grep 的现象 + 一句话根因 + 改了哪一处 + 怎么验证）。
 这张表只收「已收敛、可速查」的结论；排障过程留在 `solver-troubleshooting.md` / `lessons.md`，别往本文件搬。

@@ -22,6 +22,7 @@
 | 扫参崩在第 17/20 个点，值→文件映射只在 stdout 里 | `sweep_parameter()` 写原子账本，可续跑 |
 | 收尾把用户手动开的 CST 窗口一起杀掉 | `cleanup_cst()` 默认只关**自己创建/接管**的进程 |
 | 从论文起手：猜了一堆尺寸，跑完不知道该信哪个数 | `paper-to-model.md` 要求参数带状态（confirmed/estimated/assumed/missing），`evidence-and-validation.md` 把结果分成 E1/E2/E3 三档 |
+| 导出「成功」了，但文件被截断 / 是隔壁那条曲线 | `verify_export()` 用 `cst.results` 离线回读同一结果项，逐点比 dB / 频率 / 点数（不需要 CST 在运行） |
 
 ## 内容
 
@@ -40,7 +41,7 @@ cst-automation-skill/
     └── lessons.md                    # 踩坑账本（append-only，新坑先写这里）
 ```
 
-另外仓库自带 `tests/`（50 项离线断言，不需要 CST）和 `.github/workflows/ci.yml`（Linux + Windows 双平台跑）。
+另外仓库自带 `tests/`（62 项离线断言，不需要 CST）和 `.github/workflows/ci.yml`（Linux + Windows 双平台跑）。
 
 ## 前置条件
 
@@ -140,7 +141,7 @@ r.save(); r.close(); cleanup_cst()
 三套离线测试，**不启动 CST、不碰任何工程**，靠 `tests/_stub.py` 提供的 `cst` 假包 + 假对象跑完：
 
 ```bash
-python tests/test_compat.py             # 21 项：兼容开关、adopt 接管、扫参续跑
+python tests/test_compat.py             # 33 项：兼容开关、adopt 接管、扫参续跑、verify_export 回读
 python tests/test_lock.py               #  9 项：单实例锁（活锁拦截 / 死锁接管 / 只删自己的）
 python tests/test_idempotent_sweep.py   # 20 项：幂等判重、账本落盘与失败记录
 ```

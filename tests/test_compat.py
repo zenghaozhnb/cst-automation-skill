@@ -215,6 +215,43 @@ check("参数名大小写不敏感", r9.verify_model(params=["w", "DP"], solids=
 r9.shape_exists = lambda n: True
 check("齐全时 assert_model 返回自身", r9.assert_model(params=["W"], solids=["ground"]) is r9)
 
+print("H. offline read-back: verify_export")
+WORK.mkdir(parents=True, exist_ok=True)
+exp_h = WORK / "s11_fake_ok.txt"
+exp_h.write_text(
+    "        Frequency / GHz                S1,1/abs,dB\n"
+    "----------------------------------------------------------------------\n"
+    "                       1.0                      -3.0103\n"
+    "                       2.0                     -10.0000\n",
+    encoding="utf-8")
+mag = lambda db: complex(10 ** (db / 20), 0.0)
+r10 = fake_runner(R)
+r10.project_dir = WORK / "proj"
+r10.read_result_offline = lambda item, run_id=0: ([1.0, 2.0], [mag(-3.0103), mag(-10.0)])
+v = r10.verify_export(exp_h, "1D Results\\S-Parameters\\S1,1")
+check("identical curve -> ok", v["ok"] is True and v["max_db_diff"] <= 0.01, v)
+check("reports point counts", v["points_file"] == 2 and v["points_result"] == 2, v)
+
+r10.read_result_offline = lambda item, run_id=0: ([1.0, 2.0], [mag(-3.5), mag(-10.0)])
+v = r10.verify_export(exp_h, "1D Results\\S-Parameters\\S1,1")
+check("0.5 dB deviation -> rejected", v["ok"] is False and "dB" in v.get("reason", ""), v)
+
+r10.read_result_offline = lambda item, run_id=0: ([1.0], [mag(-3.0103)])
+v = r10.verify_export(exp_h, "1D Results\\S-Parameters\\S1,1")
+check("truncated file -> rejected", v["ok"] is False and "\u70b9\u6570" in v.get("reason", ""), v)
+
+r10.read_result_offline = lambda item, run_id=0: (_ for _ in ()).throw(FileNotFoundError("no .cst"))
+v = r10.verify_export(exp_h, "1D Results\\S-Parameters\\S1,1")
+check("unsaved project -> rejected with reason", v["ok"] is False and "no .cst" in v.get("reason", ""), v)
+
+f, x = R._parse_ascii_1d(exp_h)
+check("ascii parser skips headers", f == [1.0, 2.0] and abs(x[0] + 3.0103) < 1e-6, (f, x))
+cx = R._to_complex_list({"real": [1.0], "imag": [2.0]})
+check("dict ydata -> complex", cx == [complex(1.0, 2.0)], cx)
+cx2 = R._to_complex_list([1.0, 2.0])
+check("real list -> complex", cx2 == [complex(1.0, 0.0), complex(2.0, 0.0)], cx2)
+exp_h.unlink()
+
 drop_lock()
 print()
 if FAILED:
