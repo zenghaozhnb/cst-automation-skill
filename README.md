@@ -135,4 +135,4 @@ r.save(); r.close(); cleanup_cst()
 
 MIT，见 [LICENSE](LICENSE)。执行器 `scripts/cst_runner.py` 移植自
 [Neil2DP/cst-paper-sim-skills](https://github.com/Neil2DP/cst-paper-sim-skills)（MIT, © Neil2DP），
-本仓库在其之上做了修复与增补。
+原始版权与许可全文见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)；本仓库在其之上做了修复与增补。
