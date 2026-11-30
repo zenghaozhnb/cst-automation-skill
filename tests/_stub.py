@@ -12,6 +12,21 @@ import sys
 import types
 
 
+def force_utf8_stdio() -> None:
+    """把 stdout/stderr 切到 UTF-8。
+
+    GitHub 的 windows-latest runner 控制台是 cp1252，本机 zh-CN 是 cp936，
+    测试里的中文和 √/× 会直接抛 ``UnicodeEncodeError``（CI 上表现为
+    ``charmap codec can't encode`` 而非断言失败）。统一转 utf-8 后，
+    输出仍是纯文本，Linux/macOS 上本来就没问题。
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:  # 被重定向成非 TextIOWrapper 时忽略
+            pass
+
+
 class DesignEnvironment:
     """与 ``cst.interface.DesignEnvironment`` 同名的占位类。"""
 
@@ -65,3 +80,7 @@ def install():
     sys.modules["cst"] = cst
     sys.modules["cst.interface"] = iface
     _install_windll()
+    force_utf8_stdio()
+
+
+force_utf8_stdio()
