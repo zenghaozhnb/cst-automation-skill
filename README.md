@@ -125,8 +125,10 @@ r.save(); r.close(); cleanup_cst()
   文中「本机」都指这个环境。其它版本/其它机器请先跑 `selfcheck.py`，再按 `references/lessons.md` 的格式记录你的差异。
 - **文档分层**：`cst-interface-guide.md` 第 1–12 节是上游移植内容，**本机未逐条复验**；第 13 节与文末「本机增补」、
   以及 runner 已封装的路径才是实测。冲突时优先级：本机实测 > runner 源码 > 上游正文。
-- **幂等判重**依赖 CST history 条目的 `name`/`contents` 文本形态，单元测试用的是假对象（没有真跑 CST）。
-  最坏情况是「该拦的没拦」，用 `CST_IDEMPOTENT=0` 或 `on_duplicate="allow"` 绕过即可。
+- **幂等判重**依赖 CST history 条目的 `name`/`contents` 文本形态，**2026-11-30 已在真机（CST 2025）验过**：
+  真实条目的字段是 `contents / error / exclude / has_undo / hide / name / version`，`contents` 就是提交的 VBA 原文；
+  同一段 VBA 连交两次，第二次被拦、`_GetHistory()` 仍只有 1 条、`rebuild()` 后 `Solid.DoesExist("smoke:b1")` 为真。
+  CI 里跑的是假对象版本；最坏情况是「该拦的没拦」，用 `CST_IDEMPOTENT=0` 或 `on_duplicate="allow"` 绕过即可。
 - **无 Linux/macOS 支持**，也没打算做。
 - 这里没有任何 CST 安装文件、license 或破解内容。
 
@@ -144,7 +146,8 @@ python tests/test_idempotent_sweep.py   # 20 项：幂等判重、账本落盘�
 CI 在 Ubuntu 与 Windows 的 Python 3.10 / 3.12 上各跑一遍（`.github/workflows/ci.yml`）。
 
 这些测试覆盖的是**控制流**（锁、判重、账本、开关），不覆盖 CST 本身的行为：
-真实 history 条目的 `name`/`contents` 形态、求解器返回值都只能真机验证，见上面的「可信度与局限」。
+真实 history 条目的 `name`/`contents` 形态与求解器返回值只能真机验证 —— 幂等那一条已于 2026-11-30 用真机冒烟验过
+（见下面「可信度与局限」）。
 
 ## 反馈
 
