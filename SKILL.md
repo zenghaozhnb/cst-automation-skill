@@ -44,6 +44,16 @@ cleanup_cst()                                  # 收尾：关闭 CST 进程
 
 方法速查见 `references/cst-interface-guide.md`。
 
+## 从论文到模型（2026-11-30 增补）
+
+从论文/需求起手时，**先写一页建模计划，再写代码**（详见 `references/paper-to-model.md`）：
+
+- 按需检索：只读够建模的那几处（结构图、参数表、方法段），**不要从头通读**
+- 每个数字带状态：`confirmed / estimated / assumed / missing`；进 CST 时 `assumed` 加 `ass_` 前缀、
+  `missing` 加 `miss_` 前缀，`get_parameters()` 一眼能看出哪几个是猜的
+- 拓扑/主尺度有歧义 → 停下来问人，不要用假设蒙过去
+- **首轮模型不等于复现**：汇报说「建了这个模型、这几个数是猜的、下面怎么验」
+
 ## 标准工作流
 
 1. **开工检查**：确认无其他 CST 会话（`running_des()`）；发现用户手动开的 CST → 停手问用户
@@ -54,7 +64,7 @@ cleanup_cst()                                  # 收尾：关闭 CST 进程
 6. **求解**：`run_time_domain_solver()`（同步，报真实错误；失败返回 0）
 7. **导出**：S 参数 `export_result(..., must_contain=...)`；远场 `export_farfield_csv()`；场点云 `export_field_ascii()`
 8. **存盘**：`save()`
-9. **收尾**：`close()` + `cleanup_cst()`；汇报只给产出文件路径 + 状态标签
+9. **收尾**：`close()` + `cleanup_cst()`；汇报只给产出文件路径 + 状态标签 + **证据档**（E1/E2/E3）
 
 ## 幂等与扫参账本（2026-11-30 增补）
 
@@ -104,6 +114,10 @@ cleanup_cst()                                  # 收尾：关闭 CST 进程
 | CST-validated | 几何+端口+求解+导出全过验收 |
 | CST-regressed | 新结果差于历史已完成的权威结果 |
 
+**证据档**（与标签一起报，详见 `references/evidence-and-validation.md`）：E1 跑通（求解返回 >0、导出非空、
+表头校验过）→ E2 物理自洽（无源性、端口一致性、网格收敛等判据）→ E3 与外部基准一致（给出偏差数字）。
+`CST-validated` 至少要到 E2；**只有 E3 可以说「复现了论文」**，E1/E2 一律说「跑通 / 自洽」。
+
 ## 坑清单（本机实测，2026-09-16）
 
 | 现象 | 原因 | 对策 |
@@ -124,6 +138,8 @@ cleanup_cst()                                  # 收尾：关闭 CST 进程
 
 - `references/cst-interface-guide.md` — VBA 命令速查与已验证配方（**第 1–12 节为上游移植、本机未逐条复验**；
   第 13 节与文末「本机增补」才是本机实测。冲突时实测 > runner 源码 > 上游正文）
+- `references/paper-to-model.md` — 论文 → 模型：按需检索、一页建模计划、参数状态四值、何时必须问人
+- `references/evidence-and-validation.md` — 证据三档（E1/E2/E3）与验证清单：什么能算「复现」
 - `references/lessons.md` — 踩坑账本（append-only；**新坑先写这里**再继续）
 - `references/solver-troubleshooting.md` — 求解器排障（含端口悬浮诊断）
 - `references/project-layout.md` — .cst 工程内部结构

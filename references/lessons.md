@@ -17,6 +17,7 @@
 
 | 日期 | 现象（可直接 grep 的错误文本） | 根因 | 修复 | 验证方式 |
 |---|---|---|---|---|
+| 2026-11-30 | `ERROR: Error during construction of pre-conditioner. Not enough memory.`（伴随 `Terminated on unknown error`，`run_time_domain_solver` 返回 0），同一模型 9,856 单元必失败、8,208 单元通过 | 本会话可用内存只有约 1.77 GB；TD 求解器预条件器在计算域过大时直接失败，CST 又把它包成「unknown error」，看不出是内存 | 缩计算域（L 40→15 mm、`set_background_vacuum(zmax=3)`）把网格压到 8k 级；开跑前用 `Get-Counter '\Memory\Available MBytes'` 看余量，<2 GB 先缩模型再求解 | 缩域后同一脚本求解 77 s、返回 1、导出 1,001 点，S11@10 GHz = −24.9 dB |
 | 2026-11-30 | `UnicodeDecodeError: 'utf-8' codec can't decode byte 0xbe in position 377`，栈顶是 `cst\interface\studio.py:47` 的 `super().__init__` | CST DE 的 Qt 启动日志是 GBK，日志里真正写的是 `CRITICAL: QProcess: CreateFile failed. (拒绝访问。)`；`cst.interface` 却按 utf-8 解这段 stdout，把「权限不足」伪装成编码错误 | 让调用进程在**完整权限**下运行（沙箱/受限令牌里 DE 写不了自己的目录，必然起不来）；判据是抓 `e.object` 按 GBK 解一遍看真话 | 全权限下同一脚本 DE 正常启动，`running_design_environments()` 有值、可建工程 |
 | 2026-11-30 | 重跑建模脚本后模型里同一 `.Name` 有两份实体，`shape_exists()` 仍返回 True，S 参数整体偏移 | `add_history()` 无条件追加，脚本里的 `Create` 被重放两遍 | `add_history()` 默认幂等（history 规范化比对 + `Solid.DoesExist`），要叠两份才用 `on_duplicate="allow"` | `test_idempotent_sweep.py` 20 项：整段 build 跑两遍 history 仍 3 条，第二遍拦 3 条 |
 | 2026-11-30 | `connect_existing()` 之后 `cleanup_cst()` 不杀进程，DE 残留越积越多 | 归属集合只记 `new_project()` 新建的 pid；接管来的实例不在里面（早期版本是全杀，所以没暴露） | `connect_existing(adopt=True)` 默认把连接时的 DE 记进归属；`adopt=False` 保留「不动用户窗口」 | `test_compat.py` E 段：adopt=True 后 pid 进 `_OWNED_PIDS`，adopt=False 不记 |

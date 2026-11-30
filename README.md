@@ -21,6 +21,7 @@
 | 两个脚本同时抢 CST，结果互相污染 | 单实例锁 `%TEMP%\cst_runner.lock` |
 | 扫参崩在第 17/20 个点，值→文件映射只在 stdout 里 | `sweep_parameter()` 写原子账本，可续跑 |
 | 收尾把用户手动开的 CST 窗口一起杀掉 | `cleanup_cst()` 默认只关**自己创建/接管**的进程 |
+| 从论文起手：猜了一堆尺寸，跑完不知道该信哪个数 | `paper-to-model.md` 要求参数带状态（confirmed/estimated/assumed/missing），`evidence-and-validation.md` 把结果分成 E1/E2/E3 三档 |
 
 ## 内容
 
@@ -32,6 +33,8 @@ cst-automation-skill/
 │   └── selfcheck.py                  # 环境自检：Python / CST 安装 / cst.interface 可导入
 └── references/
     ├── cst-interface-guide.md        # VBA 命令速查与已验证配方（含可信度分层）
+    ├── paper-to-model.md             # 论文 → 模型：按需检索、参数状态四值、一页建模计划
+    ├── evidence-and-validation.md    # 证据三档 E1/E2/E3：什么才能算「复现」
     ├── solver-troubleshooting.md     # 求解器排障（端口悬浮诊断、S 参数异常对照）
     ├── project-layout.md             # .cst 工程内部结构
     └── lessons.md                    # 踩坑账本（append-only，新坑先写这里）
