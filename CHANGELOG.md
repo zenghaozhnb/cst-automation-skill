@@ -3,6 +3,20 @@
 所有值得记录的变更都写在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.5.0] — 2026-12-10
+
+### 新增
+- `cst_opt.differential_evolution()`：DE/rand/1/bin，盒约束、固定 `seed` 可复现、`max_evals` 硬上限；
+  预算小于种群大小时退化为“随机采样取最优”，不假装收敛。
+- `CSTRunner.optimize(method="de")`：把 DE 接到真机求解上（`popsize`/`seed` 可选），`_optimization.json`
+  新增 `method` 字段；缺 `bounds` 或方法名未知时立即报错，而不是静默退回。
+- `references/optimization.md` §5 补“什么时候用 DE、什么时候回到模式搜索”，README/SKILL 同步。
+
+### 测试
+- `tests/test_opt.py` 新增 8 项：到达二次极小、预算上限、评估日志完整、同种子可复现、缓存复用、
+  小预算退化、边界校验、种群校验。
+- `tests/test_study.py` 新增 6 项：DE 接真机路径收敛、预算、账本 `method`、缺边界报错、未知方法报错。
+
 ## [0.4.0] — 2026-12-10
 
 ### 新增
@@ -12,7 +26,6 @@
   多目标（`pareto_front`、`best_record`）、报告表（`design_table`）、坐标模式搜索（`pattern_search`）。
 - `CSTRunner.run_study()`：批量设计点 + 目标函数 + 续跑账本 + 最优设计。
 - `CSTRunner.optimize()`：坐标模式搜索驱动 CST，预算可控，失败点可软处理，写 `_optimization.json`。
-- `cst_opt.differential_evolution()`：DE/rand/1/bin，盒约束、固定种子可复现、预算硬上限；`optimize(method="de")` 把它接到真机求解上，账本新增 `method` 字段。
 - `CSTRunner.manifest()`：运行指纹（技能版本、Python、平台、CST 版本、`CST_*` 环境变量）。
 - `parse_export()` / `score_export()` / `cst_version_string()` / `CSTRunner.evaluate_design()`。
 - `references/optimization.md`：三种优化路线（脚本扫点 / CST 内置优化器 / 代理模型）的取舍、内置优化器

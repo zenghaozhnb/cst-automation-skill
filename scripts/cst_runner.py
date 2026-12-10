@@ -222,7 +222,7 @@ def _to_complex_list(y) -> "list[complex]":
 # --------------------------------------------------------------------------- #
 # provenance and result scoring (used by run_study / manifest)
 # --------------------------------------------------------------------------- #
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 SKILL_NAME = "cst-automation"
 
 
