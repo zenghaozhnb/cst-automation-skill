@@ -17,7 +17,10 @@
 - `references/optimization.md`：三种优化路线（脚本扫点 / CST 内置优化器 / 代理模型）的取舍、内置优化器
   VBA 配方、收敛判据、DOE 与常见坑。
 - `docs/ARCHITECTURE.md`、`docs/VALIDATION.md`、`docs/REPRODUCIBILITY.md`。
-- `examples/01_wr90_golden.py`：真机回归门（WR-90 两端口直通线，约 2.5 分钟）。扫点/优化示例暂不发布，原因见 `docs/REPRODUCIBILITY.md` §3。
+- `examples/01_wr90_golden.py`：真机回归门（WR-90 两端口直通线，约 2.5 分钟）。
+- `examples/02_study.py`：真机扫参示例（虹膜槽宽 5 点），分数跨度 10.9 dB，账本续跑实测 5/5 命中。
+- `examples/03_optimize.py`：真机优化示例（模式搜索 6 次求解，收敛到 10.00 mm / −21.92 dB），`--verify-only` 可离线复核。
+- 更正一条历史判断：早期"虹膜沿 z 平移结果不变"被误读为参数化重建失效；实为 |S11| 幅度与轴向位置无关。`run_study`/`optimize` 由此取得真机验证（`docs/VALIDATION.md` §2.6）。
 - `tests/test_opt.py`、`tests/test_study.py`：离线验证算法层与 study/optimize 层。
 - 项目文件：`README.md`、`CITATION.cff`、`CONTRIBUTING.md`、`SECURITY.md`、本 CHANGELOG。
 

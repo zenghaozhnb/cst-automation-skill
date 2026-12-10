@@ -49,7 +49,9 @@ python tests\test_study.py
 python scripts\selfcheck.py
 
 # 3) 真机 golden case：WR-90 两端口直通线（约 2.5 分钟）
-python examples\01_wr90_golden.py
+python examples\01_wr90_golden.py   # 约 2.5 分钟
+python examples\02_study.py         # 5 点扫参 + 账本，约 11 分钟
+python examples\03_optimize.py      # 真机优化 6 次，约 9 分钟
 ```
 
 第一次建模：
@@ -112,7 +114,7 @@ scripts/cst_runner.py     执行库：CSTRunner（建模/求解/导出/校验/�
 scripts/cst_opt.py        算法库：目标函数、DOE、Pareto、模式搜索（纯计算）
 scripts/selfcheck.py      环境体检（CST 安装/版本/DE/依赖）
 tests/                    五个离线测试（假对象，不启动 CST）
-examples/                 01_wr90_golden.py（真机回归门）；扫点/优化示例未入库，原因见 docs/REPRODUCIBILITY.md §3
+examples/                 01_wr90_golden.py（真机回归门）、02_study.py（扫参）、03_optimize.py（优化）
 docs/                     架构、验证报告、复现指南
 .github/workflows/ci.yml  CI：py_compile + 五个离线测试（不含真机）
 ```

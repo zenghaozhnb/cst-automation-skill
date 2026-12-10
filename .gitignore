@@ -6,6 +6,7 @@
 Export/
 output/
 results/
+_out/
 *.json.tmp
 *.lock
 cst_runner.lock

@@ -178,4 +178,4 @@ cleanup_cst()                                  # 收尾：关闭 CST 进程
 - `docs/VALIDATION.md` — 本机验证报告：WR-90 直通线回归、Zhang 2016 复现、主平面切面对齐、导出一致性
 - `docs/REPRODUCIBILITY.md` — 复现命令、时间预算、换机器注意事项
 - `tests/` — 五个离线测试（假对象，不启动 CST），改代码后的回归门
-- `examples/` — `01_wr90_golden.py`（真机回归门，约 2.5 分钟）；扫点/优化示例暂未入库，原因见 `docs/REPRODUCIBILITY.md` §3
+- `examples/` — `01_wr90_golden.py`（真机回归门，约 2.5 分钟）、`02_study.py`（槽宽 5 点扫参 + 账本续跑，约 11 分钟）、`03_optimize.py`（真机模式搜索，6 次求解约 9 分钟；`--verify-only` 复核）

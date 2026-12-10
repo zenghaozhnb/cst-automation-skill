@@ -147,7 +147,7 @@ except RuntimeError as e:
 check("CST_LOCK=0 时锁文件仍是别人的", json.loads(LOCK.read_text(encoding="utf-8"))["project"] == "other-chain")
 drop_lock()
 
-print("E. connect_existing 接管清理（早期版本收尾语义）")
+print("E. connect_existing 接管清理（项目一收尾语义）")
 R6 = reload_runner(CST_LOCK="1")
 
 
