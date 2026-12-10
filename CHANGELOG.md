@@ -26,7 +26,10 @@
 
 ### 变更
 - 默认工程根从硬编码路径改为 `~/CST/output`（可用 `CST_OUTPUT_ROOT` 覆盖）。
-- 离线测试从 3 个扩到 6 个；CI 覆盖全部。
+- 离线测试从 3 个扩到 5 个；CI 覆盖全部 + examples 编译。
+
+### 修复
+- `tests/test_study.py` 在 `import cst_runner` 前先安装 `cst` 替身（`_stub.install()`）。没有安装 CST 的机器（含 GitHub Actions 的四种组合）此前会在 `from cst import interface` 处直接崩溃，CI 因此全红；本机侥幸通过掩盖了它。修复后 CI 首次覆盖 examples 编译 + 五个测试套件，ubuntu/windows × py3.10/3.12 四路全绿（run 48577504959）。
 
 ### 验证
 - 真机 WR-90 两端口直通线：1,620 格、112 s、最差 |S11| −102.90 dB、|S21| −0.000…0.000 dB、1001 点逐点回读一致。
