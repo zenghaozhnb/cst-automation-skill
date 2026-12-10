@@ -1,29 +1,29 @@
 ---
 name: cst-automation
-description: CST Studio Suite 2025 电磁仿真自动化（2025 实测验证）。触发词：CST 仿真、CST 建模、跑 CST、CST 工程、.cst、S 参数、S11、S21、远场、方向图、场监视器、场分布、扫参、参数扫描、优化、波导、天线、WR-90、cst.interface、CST Studio Suite。Use when building/modifying/running CST models, extracting S-parameters/farfield/field data, parameter sweeps, or optimizer setup.
+description: CST Studio Suite 2025 电磁仿真自动化（本机实测验证）。触发词：CST 仿真、CST 建模、跑 CST、CST 工程、.cst、S 参数、S11、S21、远场、方向图、场监视器、场分布、扫参、参数扫描、优化、波导、天线、WR-90、cst.interface、CST Studio Suite。Use when building/modifying/running CST models, extracting S-parameters/farfield/field data, parameter sweeps, or optimizer setup on this machine.
 ---
 
-# CST 自动化（工作区版，CST 2025 实测）
+# CST 自动化（CST Studio Suite 2025，本机实测）
 
 ## 环境事实（勿改）
 
-- CST Studio Suite 2025（2025.0 Release 2024-08-30）；安装根由 `CST_ROOT` 指定，否则自动探测 `C:\Program Files*\CST Studio Suite*` / `D:\CST Studio Suite*`
+- CST Studio Suite 2025：`D:\CST Studio Suite 2025\`（2025.0 Release 2024-08-30）
 - Python：系统 Python 3.10.2 即可（`_cst_interface.cp310` 可用），**无需** CST 自带 Python
 - 导入（runner 已内置两处 sys.path）：`AMD64\python_cst_libraries`（`cst` 包）+ `AMD64`（`_cst_interface`）
 - API 启动的 DE 处于 quiet/scripting 模式（`in_quiet_mode() == True`）：会显示
   "Quiet/Scripting mode is active" 通知框，属正常现象，不影响自动化
-- 工程默认目录：`~/CST/output/<名称>/`（`new_project("名称")` 自动处理；可用环境变量 `CST_OUTPUT_ROOT` 改）
+- 工程默认目录：`$CST_OUTPUT_ROOT/<名称>/`，默认 `~/CST/output`（`new_project("名称")` 自动处理）
 
 ## 执行库
 
 `scripts/cst_runner.py`（移植自 Neil2DP/cst-paper-sim-skills，MIT；本机修复与增补，2026-09-16 实测）。
 
-把整个目录放到你的载具技能根下即可，三种都是 `<技能根>/cst-automation/SKILL.md`：
-DSH = `.dsh/skills/`、OpenCode = `.opencode/skills/`、Claude Code = `~/.claude/skills/`。
+安装方式：整个目录放进任一 agent 的工程级技能根（`<project>/.dsh/skills/`、`<project>/.claude/skills/`、
+`<project>/.opencode/skills/`），或用技能管理器装到用户级根。它只依赖 CST 自带的 `cst.interface` 与 Python 标准库。
 
 ```python
 import sys
-sys.path.insert(0, r"<本技能目录>\scripts")
+sys.path.insert(0, r"<安装目录>\scripts")   # 或设置 CST_SKILL_SCRIPTS
 from cst_runner import CSTRunner, cleanup_cst
 
 r = CSTRunner().new_project("my_project")      # 或 new_project(r"D:\...\dir")
@@ -81,6 +81,23 @@ cleanup_cst()                                  # 收尾：关闭 CST 进程
   `<export_dir>\_sweep_<参数>.json`（value → 文件 → status/错误原文），崩在第 17/20 个也只丢最后一点；
   重跑同一命令自动跳过已 ok 且文件仍在的点。**别用裸 for 循环扫参**——崩了值→文件映射只活在 stdout 里
 
+## 扫参、优化与运行指纹（2026-12-10 增补）
+
+- **扫点用 `run_study()`**：一次传一批设计点（`[{参数: 值}, ...]`）+ 一个目标函数，逐点求解、评分、写账本，
+  返回最优设计。中断重跑自动跳过已完成的点。目标函数来自 `cst_opt`：`min_in_band` / `max_in_band` /
+  `value_at_goal` / `bandwidth_goal`，也可以传任意 `callable(freqs, values) -> float`
+- **优化用 `optimize()`**：坐标模式搜索（无梯度、预算可控），参数带边界，每步可解释；单点失败记 `1e9` 继续，
+  `fail_soft=False` 则立即失败。它不碰 CST 内置优化器，所以在任意版本的工程上都能跑
+- **DOE 与敏感性用 `cst_opt`**：`latin_hypercube()` 采样、`oat_sensitivity()` 看"先调谁"、
+  `pareto_front()` 做多目标取舍、`design_table()` 直接生成可贴进论文的 markdown 表
+- **运行指纹 `manifest()`**：把技能版本、Python、平台、CST 版本与 `CST_*` 环境变量写进
+  `Export/_run_manifest.json`。出问题先看这个文件——"同一套脚本两台机器结果不同"多半能在这里找到答案
+- **什么时候用 CST 内置优化器**（TRF/CMA-ES/GA/PSO）以及它的 VBA 配方、收敛判据、代理模型流程，
+  见 `references/optimization.md`
+
+产物布局（`Export/` 下）：`_study.json`（扫点账本）、`_optimization.json`（优化账本）、
+`_sweep_<参数>.json`（单参数扫描）、`_run_manifest.json`（运行指纹）。都是原子写，可直接交给审稿人或同事复核。
+
 ## 单实例独占纪律
 
 - 同一时刻只允许一条自动化链操作 CST；开工查进程、收尾清场，缺一不可
@@ -97,7 +114,7 @@ cleanup_cst()                                  # 收尾：关闭 CST 进程
 
 ## 旧脚本兼容（2026-11-30 合版）
 
-早期版本（2026-09-17 那版）是**无锁、无幂等、无账本**的全自动行为。合版把新机制默认全开，
+2026-09 的早期版本（37118 B）是**无锁、无幂等、无账本**的全自动行为。合版把新机制默认全开，
 但每个都能用环境变量单独关掉——老脚本一行不用改就能回到旧语义：
 
 | 环境变量 | 默认 | 置 0 后 = 旧版行为 |
@@ -105,11 +122,12 @@ cleanup_cst()                                  # 收尾：关闭 CST 进程
 | `CST_IDEMPOTENT` | 1 | `add_history()` 无条件追加，不跳过重复 |
 | `CST_LOCK` | 1 | 不抢 `cst_runner.lock`，不因另一条链在跑而报错（双开自负） |
 | `CST_SWEEP_RESUME` | 1 | `sweep_parameter()` 不读账本，全量重跑 |
-| `CST_OUTPUT_ROOT` | `~/CST/output` | 换工程根 |
+| `CST_OUTPUT_ROOT` | `~/CST/output` | 换工程根（早期版本硬编码的默认值） |
 
 - `connect_existing(adopt=True)`（默认）：把连接时正在运行的 DE 记进归属，`cleanup_cst()` 会关掉它，
   保持旧版「脚本跑完不留残进程」的收尾语义；要保住用户手动开的窗口就 `connect_existing(adopt=False)`
-- 升级到本版后，老脚本 import 的仍是同一份 `cst_runner.py`，所以「回到旧行为」靠上面几个开关，不要去复制旧文件覆盖
+- 早期脚本硬编码的 import 路径现在指向同一份 `cst_runner.py`，
+  所以「回到旧行为」靠上面几个开关，**不要**再去 copy 旧文件覆盖
 
 ## 结果状态标签（汇报必附）
 
@@ -153,4 +171,11 @@ cleanup_cst()                                  # 收尾：关闭 CST 进程
 - `references/evidence-and-validation.md` — 证据三档（E1/E2/E3）与验证清单：什么能算「复现」
 - `references/lessons.md` — 踩坑账本（append-only；**新坑先写这里**再继续）
 - `references/solver-troubleshooting.md` — 求解器排障（含端口悬浮诊断）
+- `references/optimization.md` — 优化与参数研究：三种做法的取舍、CST 内置优化器 VBA 配方、
+  网格/求解器收敛判据、代理模型流程、DOE 与敏感性、常见坑
 - `references/project-layout.md` — .cst 工程内部结构
+- `docs/ARCHITECTURE.md` — 分层、三条正确性不变量、错误模型、扩展点、未做的事
+- `docs/VALIDATION.md` — 本机验证报告：WR-90 直通线回归、Zhang 2016 复现、主平面切面对齐、导出一致性
+- `docs/REPRODUCIBILITY.md` — 复现命令、时间预算、换机器注意事项
+- `tests/` — 五个离线测试（假对象，不启动 CST），改代码后的回归门
+- `examples/` — `01_wr90_golden.py`（真机回归门，约 2.5 分钟）；扫点/优化示例暂未入库，原因见 `docs/REPRODUCIBILITY.md` §3

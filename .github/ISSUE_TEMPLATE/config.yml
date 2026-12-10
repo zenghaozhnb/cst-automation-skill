@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 先看验证报告与已知限制
+    url: https://github.com/zenghaozhnb/cst-automation-skill/blob/main/docs/VALIDATION.md
+    about: 很多"结果不对"其实是网格/内存/版本限制，先对照第 5 节
+  - name: CST 求解器排障
+    url: https://github.com/zenghaozhnb/cst-automation-skill/blob/main/references/solver-troubleshooting.md
+    about: 非收敛、端口错误、内存不足的排查顺序

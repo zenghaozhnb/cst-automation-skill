@@ -31,14 +31,11 @@
 # Ported from Neil2DP/cst-paper-sim-skills
 #   (skills/cst-em-sim/scripts/cst_runner.py)
 # License: MIT. Original copyright (c) Neil2DP.
-# Modifications (2026-09-16 initial, 2026-11-30 additions; verified on CST 2025):
+# Modifications for this workspace (2026-09-16, verified on CST 2025):
 #   - sys.path bootstrap for system Python 3.10 (no CST-bundled Python needed)
 #   - project.filename() instead of GetProjectPath() (needs args in 2025)
 #   - active_project() must be called (it is a method)
 #   - list_3d_results() handles full-path names returned by CST 2025
-#   - 2026-11-30: idempotent add_history / single-instance lock /
-#     resumable sweep manifest / CST-root auto-detection / engine cleanup scoped
-#     to owned processes / old-version compatibility env switches
 # ---------------------------------------------------------------------------
 
 from __future__ import annotations
@@ -53,38 +50,12 @@ import warnings
 from pathlib import Path
 from typing import Sequence, Tuple
 
-def _cst_roots() -> list:
-    """定位 CST Studio Suite 安装根：CST_ROOT 环境变量优先，否则在常见位置自动探测。"""
-    import glob
+_CST_ROOT = r"D:\CST Studio Suite 2025"
+for _p in (os.path.join(_CST_ROOT, "AMD64", "python_cst_libraries"), os.path.join(_CST_ROOT, "AMD64")):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
-    found = []
-    env = os.environ.get("CST_ROOT") or os.environ.get("CST_STUDIO_ROOT")
-    if env and Path(env).is_dir():
-        found.append(Path(env))
-    for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"), "C:\\", "D:\\"):
-        if not base:
-            continue
-        for hit in sorted(glob.glob(os.path.join(base, "CST Studio Suite*"))):
-            p = Path(hit)
-            if p.is_dir() and p not in found:
-                found.append(p)
-    return found
-
-
-_CST_ROOTS = _cst_roots()
-for _root in _CST_ROOTS:
-    for _p in (_root / "AMD64" / "python_cst_libraries", _root / "AMD64"):
-        if str(_p) not in sys.path:
-            sys.path.insert(0, str(_p))
-
-try:
-    from cst import interface
-except ImportError as _e:  # pragma: no cover - 取决于安装环境
-    raise ImportError(
-        "找不到 CST 的 python 库。确认已安装 CST Studio Suite，或把安装根目录写进环境变量 CST_ROOT\n"
-        "（例如 CST_ROOT=D:\\CST Studio Suite 2025）。本次自动探测到: {0}".format(
-            [str(p) for p in _CST_ROOTS] or "无")
-    ) from _e
+from cst import interface
 
 # CST 默认单位：Length=mm, Frequency=GHz（新建 MWS 工程即如此），建模坐标直接用 mm。
 COMPONENT = "component1"
@@ -108,7 +79,7 @@ _LOCK_PATH = Path(os.environ.get("CST_RUNNER_LOCK", str(Path(tempfile.gettempdir
 
 # --------------------------------------------------------------------------- #
 # 旧脚本兼容开关（2026-11-30 合版）。
-# 早期版本（2026-09-17）是无锁、无幂等、无账本的全自动行为：
+# 2026-09 的早期版本是无锁、无幂等、无账本的全自动行为：
 # 新机制默认全开，但每一个都能用环境变量单独关掉，老脚本一行不用改就能回到旧语义。
 # --------------------------------------------------------------------------- #
 def _env_on(name: str, default: bool = True) -> bool:
@@ -248,6 +219,74 @@ def _to_complex_list(y) -> "list[complex]":
     return out
 
 
+# --------------------------------------------------------------------------- #
+# provenance and result scoring (used by run_study / manifest)
+# --------------------------------------------------------------------------- #
+__version__ = "0.4.0"
+SKILL_NAME = "cst-automation"
+
+
+def cst_version_string() -> str:
+    """Best-effort CST version string: ``CST_VERSION`` env, else ``<root>/version.txt``.
+
+    Empty string when unknown — a manifest with ``""`` is honest, a guessed
+    version number is not.
+    """
+    env = os.environ.get("CST_VERSION", "").strip()
+    if env:
+        return env
+    root = os.environ.get("CST_ROOT", "").strip()
+    if not root:
+        try:
+            roots = _cst_roots()
+        except Exception:
+            roots = []
+        root = str(roots[0]) if roots else ""
+    if not root:
+        return ""
+    for name in ("version.txt", "Version.txt", "VERSION.txt"):
+        p = Path(root) / name
+        try:
+            if p.exists():
+                return p.read_text(encoding="utf-8", errors="replace").strip().splitlines()[0]
+        except OSError:
+            continue
+    return ""
+
+
+def parse_export(path: str | os.PathLike) -> "tuple[list[float], list[float], bool]":
+    """Parse an exported 1D ASCII file into ``(freqs, values, is_db)``.
+
+    ``is_db`` is decided by the two header lines (CST writes ``dB`` for
+    magnitude curves and ``Re``/``Im`` or nothing for complex ones), so a caller
+    does not have to know which column type it exported.
+    """
+    p = Path(path)
+    freqs, vals = _parse_ascii_1d(p)
+    is_db = False
+    try:
+        head = p.read_text(encoding="utf-8", errors="replace")[:2048].splitlines()[:2]
+        is_db = any("dB" in h for h in head)
+    except OSError:
+        pass
+    return freqs, vals, is_db
+
+
+def score_export(path: str | os.PathLike, goal) -> float:
+    """Score an exported curve with a ``cst_opt.Goal`` (or any ``fn(freqs, values)``).
+
+    Goals see dB values for magnitude curves and linear magnitude for complex
+    exports, which matches what ``cst_opt``'s factories document.
+    """
+    freqs, vals, is_db = parse_export(path)
+    if not freqs:
+        raise ValueError(f"导出文件里没有可解析的数据行: {path}")
+    values = vals if is_db else [20.0 * math.log10(max(abs(v), 1e-12)) for v in vals]
+    if hasattr(goal, "evaluate"):
+        return float(goal.evaluate(freqs, values))
+    return float(goal(freqs, values))
+
+
 def default_project_dir(name: str) -> Path:
     """默认工程目录：<CST_OUTPUT_ROOT>/<name>（默认 ~/CST/output/<name>）。"""
     return DEFAULT_OUTPUT_ROOT / name
@@ -333,7 +372,7 @@ class CSTRunner:
     def new_project(self, project_dir: str | os.PathLike) -> "CSTRunner":
         """新建一个 MWS（高频）工程。
 
-        project_dir 可以是纯名称（自动放到 ~/CST/output/<名称>）
+        project_dir 可以是纯名称（自动放到 <CST_OUTPUT_ROOT>/<名称>，默认 ~/CST/output/<名称>）
         或目录路径（不存在则创建）。
 
         会先抢 `%TEMP%\\cst_runner.lock`：另一条活着的链正在跑时直接抛 RuntimeError，
@@ -1230,7 +1269,12 @@ class CSTRunner:
         cst_path = self._results_file()
         if cst_path is None:
             raise FileNotFoundError("工程还没存成 .cst —— 离线读结果需要先 save()")
-        pf = _results.ProjectFile(str(cst_path))
+        try:
+            # allow_interactive: 工程可能正被本进程的 DE 打开着（quiet 模式也算），
+            # 不带这个参数会抛 「Project is opened in CST Studio Suite」。
+            pf = _results.ProjectFile(str(cst_path), allow_interactive=True)
+        except TypeError:  # 老版本签名没有 allow_interactive
+            pf = _results.ProjectFile(str(cst_path))
         module = pf.get_3d()
         try:
             item = module.get_result_item(tree_item, run_id=run_id)
@@ -1295,6 +1339,260 @@ class CSTRunner:
         res["ok"] = True
         return res
 
+    # ---------------------------------------------------------- 溯源 / 研究流程
+    def evaluate_design(self, design, goal, export_tree: str, out_file: str | os.PathLike,
+                        *, solve_timeout: int = 1200, must_contain: str | None = None) -> dict:
+        """Single design point: set params → rebuild → solve → export → score.
+
+        Returns ``{"ok": True, "score": float, "out_file": str, "params": {...}}``
+        or ``{"ok": False, "error": str, ...}``.  Never raises for a solver or
+        export failure — the caller decides whether a failed point is "worst
+        possible" or fatal.
+        """
+        params = {k: float(v) for k, v in design.items()}
+        rec = {"params": params, "out_file": str(out_file)}
+        try:
+            for k, v in params.items():
+                self.set_parameter(k, v)
+            self.rebuild()
+            if not self.run_time_domain_solver(timeout=solve_timeout):
+                return dict(rec, ok=False, error="solver returned 0")
+            if not self.export_result(export_tree, out_file, must_contain=must_contain):
+                return dict(rec, ok=False, error="export failed or header mismatch")
+            return dict(rec, ok=True, score=round(score_export(out_file, goal), 6))
+        except Exception as e:                      # noqa: BLE001 - reported, not swallowed
+            return dict(rec, ok=False, error=f"{type(e).__name__}: {e}")
+
+    def optimize(
+        self,
+        start,
+        deltas,
+        goal,
+        export_tree: str,
+        out_pattern: str,
+        *,
+        bounds=None,
+        max_evals: int = 24,
+        step_floor: float = 0.2,
+        solve_timeout: int = 1200,
+        must_contain: str | None = None,
+        fail_soft: bool = True,
+        manifest: str | os.PathLike | None = None,
+    ) -> dict:
+        """Derivative-free optimization loop: pattern search driven by real solves.
+
+        Why our own loop instead of CST's built-in optimizer: CST's optimizer is
+        configured through result **templates** inside the project, and its VBA
+        interface has no Python surface (`cst.interface` only starts the current
+        solver).  A pattern search over parameters needs nothing beyond
+        `set_parameter` + solver + export, so it works on every version and every
+        project we can already run (see `references/optimization.md` for the
+        built-in-optimizer recipe when you want it).
+
+        - ``start``/``deltas``/``bounds``: dicts of parameter name → value/step/(lo, hi)
+        - ``out_pattern``: path template with parameter names and ``{i}``
+        - ``fail_soft``: a failed solve scores as ``1e9`` (worst) and the search
+          continues; set ``False`` to abort on the first failure
+        - writes ``<export_dir>/_optimization.json``: every evaluation with its
+          parameters, score and file, plus provenance — re-runnable and auditable
+        """
+        from cst_opt import pattern_search
+
+        man_path = Path(manifest) if manifest is not None else (self.export_dir / "_optimization.json")
+        goal_name = getattr(goal, "name", getattr(goal, "__name__", "score"))
+        records: list = []
+        state = {
+            "schema": 1,
+            "goal": goal_name,
+            "goal_description": getattr(goal, "description", ""),
+            "start": {k: float(v) for k, v in start.items()},
+            "deltas": {k: float(v) for k, v in deltas.items()},
+            "bounds": {k: list(map(float, v)) for k, v in (bounds or {}).items()},
+            "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "evaluations": records,
+        }
+        cache: dict = {}
+
+        def evaluate(p: dict) -> float:
+            out_file = str(out_pattern).format(i=len(records) + 1, **p)
+            res = self.evaluate_design(p, goal, export_tree, out_file,
+                                       solve_timeout=solve_timeout, must_contain=must_contain)
+            rec = dict(res, at=time.strftime("%Y-%m-%d %H:%M:%S"))
+            records.append(rec)
+            state["evaluations"] = records
+            state["updated_at"] = rec["at"]
+            _write_json_atomic(man_path, state)
+            if res["ok"]:
+                print(f"[optimize] {len(records)} {p} score={res['score']}")
+                return float(res["score"])
+            print(f"[optimize] {len(records)} {p} FAILED: {res['error']}")
+            if not fail_soft:
+                raise RuntimeError(f"设计点失败: {p} -> {res['error']}")
+            return 1e9
+
+        result = pattern_search(
+            evaluate, start, deltas, bounds=bounds,
+            max_evals=max_evals, step_floor=step_floor, cache=cache,
+        )
+        state.update(
+            updated_at=time.strftime("%Y-%m-%d %H:%M:%S"),
+            best={"params": result["x"], "score": result["score"]},
+            evals=result["evals"],
+            converged=result["converged"],
+        )
+        _write_json_atomic(man_path, state)
+        return dict(result, manifest=str(man_path), evaluations=records)
+
+    def manifest(self, path: str | os.PathLike | None = None) -> dict:
+        """写出本次运行的 provenance（`_run_manifest.json`），返回该 dict。
+
+        科研里「结果对不对」之前先要「这份结果是哪个版本、在哪台机器、哪个 CST、
+        哪些开关下跑出来的」。缺这一份，半年后没人能复现，包括你自己。
+        写盘位置默认 `<export_dir>/_run_manifest.json`。
+        """
+        import platform
+        import struct
+
+        try:
+            roots = _cst_roots()
+        except Exception:
+            roots = []
+        root = os.environ.get("CST_ROOT") or (str(roots[0]) if roots else "")
+        data = {
+            "schema": 1,
+            "skill": {"name": SKILL_NAME, "version": __version__},
+            "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "python": {
+                "version": platform.python_version(),
+                "bits": 8 * struct.calcsize("P"),
+                "executable": sys.executable,
+            },
+            "platform": platform.platform(),
+            "cst": {"root": root, "version": cst_version_string()},
+            "env": {k: v for k, v in sorted(os.environ.items()) if k.startswith("CST_")},
+            "project_dir": str(self.project_dir),
+            "project_file": str(self._results_file() or ""),
+        }
+        out = Path(path) if path is not None else (self.export_dir / "_run_manifest.json")
+        _write_json_atomic(out, data)
+        return data
+
+    def run_study(
+        self,
+        designs,
+        goal,
+        export_tree: str,
+        out_pattern: str,
+        *,
+        solve_timeout: int = 1200,
+        must_contain: str | None = None,
+        manifest: str | os.PathLike | None = None,
+        resume: bool = True,
+    ) -> dict:
+        """跑一组设计点（DOE 结果），每点求解→导出→打分，账本落盘、可续跑。
+
+        designs: ``[{"Lp": 12.0, "d": 16.0}, ...]``，参数名必须是 CST 里已存在的。
+        goal: ``cst_opt.Goal``（或 ``fn(freqs, values)->float``，值越小越好）。
+        out_pattern: 导出路径模板，可用参数名与 ``{i}``，如
+            ``r"...\\s11_L{Lp:.2f}_d{d:.1f}.txt"``。
+        账本默认 ``<export_dir>/_study.json``；同一个设计点（参数全等）已 ok 且文件
+        仍在就跳过。返回 ``{"manifest": str, "records": [...], "best": {...},
+        "n_ok": int, "goal": str}``。
+
+        这是把「扫一个参数」升级成「比若干设计」的那一层：DOE（`cst_opt.latin_hypercube`
+        / `full_factorial`）产生 designs，这里负责跑、打分、留证据。
+        """
+        designs = [dict(d) for d in designs]
+        if not designs:
+            raise ValueError("designs 不能为空")
+        keys = sorted({k for d in designs for k in d})
+        man_path = Path(manifest) if manifest is not None else (self.export_dir / "_study.json")
+        goal_name = getattr(goal, "name", getattr(goal, "__name__", "score"))
+        state = {
+            "schema": 1,
+            "goal": goal_name,
+            "goal_description": getattr(goal, "description", ""),
+            "parameters": keys,
+            "started_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "records": [],
+        }
+        if resume and man_path.exists():
+            try:
+                prev = json.loads(man_path.read_text(encoding="utf-8"))
+            except Exception:
+                prev = None
+            if isinstance(prev, dict) and isinstance(prev.get("records"), list) and prev.get("parameters") == keys:
+                state["records"] = prev["records"]
+                print(f"[study] 载入账本 {man_path}（已有 {len(state['records'])} 条）")
+
+        def _key(p: dict) -> str:
+            return json.dumps({k: round(float(p[k]), 12) for k in keys}, sort_keys=True)
+
+        done = {
+            _key(r["params"]): r
+            for r in state["records"]
+            if r.get("status") == "ok" and r.get("out_file") and Path(r["out_file"]).exists()
+        }
+        records = []
+        for i, design in enumerate(designs, 1):
+            missing = [k for k in keys if k not in design]
+            if missing:
+                raise ValueError(f"第 {i} 个设计点缺参数: {missing}")
+            params = {k: float(design[k]) for k in keys}
+            key = _key(params)
+            if resume and key in done:
+                print(f"[study] {i}/{len(designs)} 已完成，跳过（账本）")
+                records.append(done[key])
+                continue
+            out_file = str(out_pattern).format(i=i, **params)
+            rec = {
+                "i": i,
+                "params": params,
+                "out_file": out_file,
+                "status": "running",
+                "at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            }
+            state["records"] = [r for r in state["records"] if _key(r.get("params", {})) != key] + [rec]
+            state["updated_at"] = rec["at"]
+            _write_json_atomic(man_path, state)
+            try:
+                for k, v in params.items():
+                    self.set_parameter(k, v)
+                self.rebuild()
+                if not self.run_time_domain_solver(timeout=solve_timeout):
+                    rec["status"] = "failed"
+                    rec["error"] = "solver returned 0"
+                elif not self.export_result(export_tree, out_file, must_contain=must_contain):
+                    rec["status"] = "failed"
+                    rec["error"] = "export failed or header mismatch"
+                else:
+                    rec["score"] = round(score_export(out_file, goal), 6)
+                    rec["status"] = "ok"
+            except BaseException as e:
+                rec.update(status="failed", error=f"{type(e).__name__}: {e}")
+                rec["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+                state["updated_at"] = rec["updated_at"]
+                _write_json_atomic(man_path, state)
+                raise
+            rec["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+            state["updated_at"] = rec["updated_at"]
+            _write_json_atomic(man_path, state)
+            print(f"[study] {i}/{len(designs)} {params} {'ok' if rec['status'] == 'ok' else 'fail'} "
+                  f"score={rec.get('score')}")
+            records.append(rec)
+
+        ok = [r for r in records if r.get("status") == "ok"]
+        best = min(ok, key=lambda r: float(r["score"])) if ok else None
+        return {
+            "manifest": str(man_path),
+            "goal": goal_name,
+            "records": records,
+            "best": best,
+            "n_ok": len(ok),
+            "n_total": len(records),
+        }
+
     # ------------------------------------------------------------------ 存盘
     def save(self, filename: str | None = None) -> "CSTRunner":
         """保存工程。filename 给定则另存为 <project_dir>/<filename>.cst，否则存为目录同名 .cst。
@@ -1314,6 +1612,22 @@ class CSTRunner:
                 self.project.close()
             except Exception:
                 pass
+
+    def __enter__(self) -> "CSTRunner":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> bool:
+        """with 退出时收尾：关工程 -> 关本进程拥有的 DE -> 放锁；异常继续上抛。
+
+        与文档里的 `try: ... finally: cleanup_cst(); release_lock()` 等价，
+        只是少写两行。注意它不会替你 `save()`——需要存盘就显式调用。
+        """
+        try:
+            self.close()
+        finally:
+            cleanup_cst()
+            release_lock()
+        return False
 
     def __del__(self):
         try:

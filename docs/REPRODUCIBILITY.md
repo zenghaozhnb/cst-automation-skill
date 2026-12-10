@@ -1,0 +1,91 @@
+# 复现指南
+
+目标：换一台装了 CST 2025 的 Windows 机器，按下面步骤能在 15 分钟内得到 `docs/VALIDATION.md` 里的关键读数。
+所有路径以仓库根为准；脚本不依赖本机目录，`CST_ROOT` 可指定安装位置。
+
+## 0. 前置
+
+- Windows 10/11，CST Studio Suite 2025（`CST_ROOT` 默认 `D:\CST Studio Suite 2025`）
+- Python 3.9+（本机 3.10），只用标准库，无第三方依赖
+- 至少 2 GB 可用物理内存；8 万格以上的模型会撞内存上限（见 VALIDATION §5）
+
+```powershell
+python scripts\selfcheck.py          # 应输出 RESULT: OK 和 CST 版本
+```
+
+`selfcheck.py` 只读，不启动 CST、不写工程。
+
+## 1. 离线回归（不需要 CST，约 20 秒）
+
+```powershell
+python tests\test_compat.py
+python tests\test_lock.py
+python tests\test_idempotent_sweep.py
+python tests\test_opt.py
+python tests\test_study.py
+```
+
+期望：五个脚本都以 `ALL PASS` 结尾。它们用假对象替掉 CST，覆盖 VBA 语法、幂等、锁、扫参账本、
+目标函数/DOE/模式搜索、`run_study`/`optimize` 的账本与恢复逻辑。CI 只跑这一层。
+
+## 2. 真机 golden case：WR-90 两端口直通线（约 2.5 分钟）
+
+```powershell
+python examples\01_wr90_golden.py
+```
+
+它建 40 mm 的 WR-90 直通线、跑时域、从两个端口各导出 1001 点并逐点回读校验，断言：
+
+- 最差 `|S11| ≤ −30 dB`（本机实测 −102.90 dB）；
+- `|S21|` 全带在 ±0.1 dB 内（实测 −0.000…0.000 dB）；
+- 两个端口的 `verify_export` 都一致（实测 1001/1001 点，max|Δ| = 0.0 dB）。
+
+打印 `GOLDEN OK` 即通过；失败时脚本打印实测值并以非 0 退出。换 CST 版本后这一步是回归门槛。
+它**不测谐振**——空波导没有可反射的东西；谐振与带宽的读数在 `VALIDATION.md` §2。
+
+## 3. 参数研究与优化（离线算法层）
+
+`run_study()` / `optimize()` 的记账、续跑、评分逻辑由 `tests/test_study.py` 与
+`tests/test_opt.py` 离线覆盖（假对象，不启动 CST，约 1 s）。
+
+真机参数化案例**尚未入库**。本机试过的候选模型是 WR-90 感性虹膜：把虹膜位置 `zi`
+做成工程参数，扫 12/16/20/30 mm，四点 S11 逐点差 < 1e-5 dB、网格数恒为 3,528，
+`Model.mod` 里能看到 `iris_left`/`iris_right` 两个 Brick 块，但结果与几何位置无关——
+即"改参数 + `rebuild()`"没有把新几何交给求解器。根因未定位前，这组示例不发布，
+也不作为 `run_study` 的正确性证据（见 `VALIDATION.md` §5）。
+
+要真机扫点，用 §4 的写法：每个设计点先 `new_project()`，按该点的数值建几何、求解、导出，
+账本字段沿用 `run_study` 的同一套（`value`/`status`/`score`/`out_file`）。
+
+## 4. 论文里的扫点（Zhang 2016 馈电点，6 点，约 9 分钟）
+
+见 `VALIDATION.md` §2.4：每个馈电位置一个工程，逐点重建几何、求解、导出。
+这是本仓验证过的扫参写法，代价是每点重建几何而不是改参数。
+## 5. 论文复现案例（Zhang 2016）
+
+原始工程与脚本不随仓库分发（体积与版权原因），复现步骤：
+
+1. 按 `references/paper-to-model.md` 的模板，把论文 Table I 的参数填成建模脚本；
+2. 4 个主平面监视器 + 波导端口，fmax 3.2 GHz，网格 8 万格以内；
+3. 跑完用 `verify_export` 复核 S11 导出，再用 `export_farfield_csv` 导方向图；
+4. 与 `VALIDATION.md` §2 的读数对照：谐振 2.91 GHz 量级、Dmax 10.7 dBi 量级、φ=0/90 的 HPBW 68°/34°。
+
+若读数系统性偏离（例如谐振偏 50 MHz 以上），先查馈电点口径（距中心 vs 角点）与介质厚度单位。
+
+## 6. 换机器时最容易错的三件事
+
+1. **CST 安装路径**：设 `CST_ROOT`，或在 `Program Files` 下装；`selfcheck` 会打印实际找到的路径。
+2. **端口/许可证**：`cst.interface` 启动 DE 需要本机 license；无 license 时 `new_project` 会抛
+   `failed to start DesignEnvironment`，此时测不了真机案例，只能跑 §1 的离线回归。
+3. **内存**：任务管理器里可用物理内存 < 2 GB 时，把 fmax 与腔体尺寸按 `references/lessons.md` 的降网格做法
+   缩到 5–8 万格，否则会看到 pre-conditioner 内存错误（那不是脚本 bug）。
+
+## 7. 时间预算
+
+| 步骤 | 本机实测 |
+|---|---|
+| 离线回归 | ~20 s |
+| golden case | ~90 s |
+| 长度 3 点扫描 | ~2 min |
+| 优化 6 次评估 | ~4 min |
+| 论文复现（含 4 平面方向图） | ~15 min |

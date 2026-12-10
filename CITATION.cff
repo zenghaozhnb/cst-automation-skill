@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use this skill in a paper, please cite it as below."
+title: "cst-automation: CST Studio Suite 2025 automation skill for coding agents"
+abstract: >-
+  A coding-agent skill that builds, solves, exports and verifies CST Studio Suite 2025
+  electromagnetic simulations through the cst.interface VBA channel. Includes an execution
+  library (CSTRunner), a parameter-study and optimization layer (cst_opt), offline tests,
+  and a validation report with measured numbers.
+type: software
+authors:
+  - family-names: "zenghaozhnb"
+    given-names: "zenghaozhnb"
+    alias: "zenghaozhnb"
+repository-code: "https://github.com/zenghaozhnb/cst-automation-skill"
+url: "https://github.com/zenghaozhnb/cst-automation-skill"
+license: MIT
+version: "0.4.0"
+date-released: "2026-12-10"
+keywords:
+  - computational electromagnetics
+  - CST Studio Suite
+  - antenna simulation
+  - automation
+  - coding agents
+  - parameter sweep
+  - optimization
+  - reproducibility

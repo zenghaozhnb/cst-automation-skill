@@ -1,0 +1,57 @@
+# Changelog
+
+所有值得记录的变更都写在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
+版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
+
+## [0.4.0] — 2026-12-10
+
+### 新增
+- `scripts/cst_opt.py`：目标函数（`Goal`、`min_in_band`、`max_in_band`、`value_at_goal`、`bandwidth_goal`）、
+  插值与谐振细化（`value_at`、`find_resonance`）、带宽计算（`bandwidth_below`、`summarize_s11`）、
+  DOE（`latin_hypercube`、`full_factorial`、`oat_points`）、敏感性（`oat_sensitivity`）、
+  多目标（`pareto_front`、`best_record`）、报告表（`design_table`）、坐标模式搜索（`pattern_search`）。
+- `CSTRunner.run_study()`：批量设计点 + 目标函数 + 续跑账本 + 最优设计。
+- `CSTRunner.optimize()`：坐标模式搜索驱动 CST，预算可控，失败点可软处理，写 `_optimization.json`。
+- `CSTRunner.manifest()`：运行指纹（技能版本、Python、平台、CST 版本、`CST_*` 环境变量）。
+- `parse_export()` / `score_export()` / `cst_version_string()` / `CSTRunner.evaluate_design()`。
+- `references/optimization.md`：三种优化路线（脚本扫点 / CST 内置优化器 / 代理模型）的取舍、内置优化器
+  VBA 配方、收敛判据、DOE 与常见坑。
+- `docs/ARCHITECTURE.md`、`docs/VALIDATION.md`、`docs/REPRODUCIBILITY.md`。
+- `examples/01_wr90_golden.py`：真机回归门（WR-90 两端口直通线，约 2.5 分钟）。扫点/优化示例暂不发布，原因见 `docs/REPRODUCIBILITY.md` §3。
+- `tests/test_opt.py`、`tests/test_study.py`：离线验证算法层与 study/optimize 层。
+- 项目文件：`README.md`、`CITATION.cff`、`CONTRIBUTING.md`、`SECURITY.md`、本 CHANGELOG。
+
+### 变更
+- 默认工程根从硬编码路径改为 `~/CST/output`（可用 `CST_OUTPUT_ROOT` 覆盖）。
+- 离线测试从 3 个扩到 6 个；CI 覆盖全部。
+
+### 验证
+- 真机 WR-90 两端口直通线：1,620 格、112 s、最差 |S11| −102.90 dB、|S21| −0.000…0.000 dB、1001 点逐点回读一致。
+- 论文复现试跑（Zhang 2016）：谐振 2.9102 GHz、−22.14 dB、Dmax 10.76 dBi；馈电点扫描 6 点账本。
+- 主平面切面对齐：φ=0/90 → HPBW 68°/34°，峰值均在 θ=0°；对照实验证明换馈电轴后精确互换。
+
+## [0.3.0] — 2026-11-30
+
+### 新增
+- `add_history()` 幂等（`on_duplicate="skip"`、`duplicates_skipped`、`CST_IDEMPOTENT=0` 可关）。
+- 单实例锁：`%TEMP%\cst_runner.lock`、死进程自动接管、`force_lock` / `CST_LOCK=0`。
+- `sweep_parameter()` 原子账本 + 续跑（`_sweep_<参数>.json`）。
+- `verify_export()`：导出后逐点回读比对（点数、dB、频率轴）。
+- `cleanup_cst(only_owned=True)` 与 `connect_existing(adopt=True)` 的进程归属。
+- 证据三档 E1/E2/E3、论文→模型模板、坑清单。
+
+### 验证
+- 早期一次 2.7–3.2 GHz 天线实验（模型未入库）：网格 +5.7%，带内平均差 1.3 dB、谐振频移 0.33%。
+  本条只保留方法结论，具体读数不再作为 WR-90 的验证依据（见 `docs/VALIDATION.md` §1.1）。
+- 导出一致性：1001/1001 点，max|Δ| = 0.0 dB；截断/导错曲线/tree 错误三种负例均被拦截。
+
+## [0.2.0] — 2026-09-17
+
+### 新增
+- 首个全自动建模—求解—导出的端到端脚本（贴片天线），验证 `cst.interface` 与 VBA history 的完整链路。
+
+## [0.1.0] — 2026-09-16
+
+### 新增
+- `scripts/cst_runner.py`：CSTRunner 初版，VBA 配方移植自 Neil2DP/cst-paper-sim-skills（MIT）。
+- `SKILL.md`、`references/cst-interface-guide.md`、坑清单初版。
