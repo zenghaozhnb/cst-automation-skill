@@ -22,11 +22,13 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
 
-      - name: 字节编译（语法门禁）
-        run: python -m compileall -q scripts tests
+      - name: byte-compile (syntax gate)
+        run: python -m compileall -q scripts tests examples
 
-      - name: 离线测试（cst 用假包，不需要安装 CST）
+      - name: offline tests (stubbed cst package, no CST install needed)
         run: |
           python tests/test_compat.py
           python tests/test_lock.py
           python tests/test_idempotent_sweep.py
+          python tests/test_opt.py
+          python tests/test_study.py
