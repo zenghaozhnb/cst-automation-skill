@@ -298,6 +298,37 @@ check("reversed window -> ValueError", _raises(lambda: R.analyze_curve(c1, band=
 for p in (c1, c1b, c2, c3):
     p.unlink()
 
+# ---- L. portable CST root detection (the v0.6.0 fix) ----------------------
+import tempfile as _tempfile
+
+fake_root = Path(_tempfile.mkdtemp(prefix="fake_cst_"))
+(fake_root / "AMD64").mkdir()
+saved_env = {k: os.environ.get(k) for k in ("CST_ROOT", "CST_STUDIO_ROOT")}
+try:
+    os.environ["CST_ROOT"] = str(fake_root)
+    os.environ.pop("CST_STUDIO_ROOT", None)
+    roots = R._cst_roots()
+    check("CST_ROOT 优先且被采纳", roots and roots[0] == fake_root, roots[:2])
+    check("探测结果全是目录", all(p.is_dir() for p in roots), roots[:2])
+
+    os.environ["CST_STUDIO_ROOT"] = str(fake_root)
+    check("旧变量名 CST_STUDIO_ROOT 也认", R._cst_roots()[0] == fake_root)
+
+    os.environ["CST_ROOT"] = r"C:\definitely-no-cst-here"
+    os.environ.pop("CST_STUDIO_ROOT", None)
+    roots2 = R._cst_roots()
+    check("不存在的 CST_ROOT 被忽略", all(str(p) != r"C:\definitely-no-cst-here" for p in roots2), roots2[:2])
+finally:
+    for k, v in saved_env.items():
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
+    for child in sorted((fake_root / "AMD64").glob("*")):
+        child.unlink()
+    (fake_root / "AMD64").rmdir()
+    fake_root.rmdir()
+
 drop_lock()
 print()
 if FAILED:
