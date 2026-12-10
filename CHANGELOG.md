@@ -3,6 +3,35 @@
 所有值得记录的变更都写在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.6.0] — 2026-12-10
+
+### 新增
+- `examples/00_offline_demo.py`：无需 CST 的离线演示（目标函数 + 敏感性 + 两种优化器 +
+  曲线分析 + 账本），把"算法层/取数层"变成任何人可自证的证据。
+- `scripts/check_repo.py`：仓库卫生门禁——必备文件、相对链接、版本号一致（runner/CHANGELOG/CITATION）、
+  SKILL frontmatter、绝对路径、疑似令牌、CI 是否覆盖全部测试。
+- `docs/QUICKSTART.md` / `docs/FAQ.md`：15 分钟上手 + 按报错原文查的常见问题。
+- `CSTRunner.analyze_curve()`：离线读导出的 ASCII（S 参数或远场样本列），返回谐振点、最小值、
+  −10 dB 带与中心频率；采样精度语义（不插值出假极值）。
+
+### 修复
+- **（P0）移除了硬编码的 CST 安装路径**：`cst_runner.py` 顶部改为 `_cst_roots()` + `_load_interface()`，
+  自动探测 `CST_ROOT`/`CST_STUDIO_ROOT`/`Program Files`/`C:\`/`D:\`；找不到时抛带四步排查的
+  `ImportError`，而不是 import 期直接失败。此前 CST 装在非 `D:\` 的机器**完全无法导入**。
+- 补上被调用但从未定义的 `_cst_roots()`（此前 `cst_version_string()` 等路径存在潜在 `NameError`）。
+- `cst_version_string()` 在 API 不返回版号时，从安装目录名（`CST Studio Suite 2025`）推断年份。
+- `selfcheck.py` 移入源目录（原只存在于发布副本），与仓库同源。
+- 文档中的本机绝对路径（CST 盘符、论文 PDF 路径）改为通用描述。
+
+### 文档
+- README 增加"前置条件"表（系统/CST/精确 Python 版本/依赖/内存）、每客户端安装表、
+  离线 demo 与预期输出、下载后自证路径；"已知限制"补充单机验证与版本范围。
+- `SKILL.md`：frontmatter 补 `license: MIT`；"环境事实（勿改）"改为"参考，每台机器不同"，写明 `CST_ROOT`。
+
+### 测试
+- `tests/test_compat.py` 新增 K 段 12 项：`analyze_curve` 的谐振/交叉/带窗/异常/乱序导出。
+- CI 增加 `examples/00_offline_demo.py` 与 `scripts/check_repo.py` 两步。
+
 ## [0.5.0] — 2026-12-10
 
 ### 新增

@@ -1,4 +1,4 @@
-# 贡献指南
+﻿# 贡献指南
 
 ## 报告问题
 
@@ -26,6 +26,8 @@ python tests\test_lock.py
 python tests\test_idempotent_sweep.py
 python tests\test_opt.py
 python tests\test_study.py
+python examples\00_offline_demo.py
+python scripts\check_repo.py
 python scripts\selfcheck.py
 ```
 

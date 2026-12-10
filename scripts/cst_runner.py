@@ -50,12 +50,65 @@ import warnings
 from pathlib import Path
 from typing import Sequence, Tuple
 
-_CST_ROOT = r"D:\CST Studio Suite 2025"
-for _p in (os.path.join(_CST_ROOT, "AMD64", "python_cst_libraries"), os.path.join(_CST_ROOT, "AMD64")):
-    if _p not in sys.path:
-        sys.path.insert(0, _p)
+import cst_opt
 
-from cst import interface
+def _cst_roots() -> "list[Path]":
+    """CST 安装根候选：`CST_ROOT` / `CST_STUDIO_ROOT` 优先，其次常见安装位置。
+
+    同一台机器上可能装着多个 CST 版本，所以返回列表而不是单个路径；
+    调用方按顺序尝试，第一个能 import 的胜出。
+    """
+    import glob
+
+    found: "list[Path]" = []
+    for name in ("CST_ROOT", "CST_STUDIO_ROOT"):
+        env = os.environ.get(name, "").strip()
+        if env:
+            p = Path(env)
+            if p.is_dir() and p not in found:
+                found.append(p)
+    for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"), "C:\\", "D:\\"):
+        if not base:
+            continue
+        for hit in sorted(glob.glob(os.path.join(base, "CST Studio Suite*"))):
+            p = Path(hit)
+            if p.is_dir() and p not in found:
+                found.append(p)
+    return found
+
+
+def _load_interface():
+    """定位 CST 安装并把它的 Python 库放进 sys.path，然后导入 `cst.interface`。
+
+    失败时抛出带排查步骤的 ``ImportError``，而不是一句 `No module named 'cst'`
+    ——后者会让第一次用的人完全不知道下一步该干什么。
+    """
+    roots = _cst_roots()
+    for root in roots:
+        for sub in ("AMD64/python_cst_libraries", "AMD64"):
+            p = root / sub
+            if p.is_dir() and str(p) not in sys.path:
+                sys.path.insert(0, str(p))
+    try:
+        from cst import interface
+
+        return interface
+    except Exception as exc:  # noqa: BLE001 - 统一转成可操作的 ImportError
+        searched = "；".join(str(r) for r in roots) or "（没找到任何 CST Studio Suite* 目录）"
+        raise ImportError(
+            "导入 CST 的 Python 接口（cst.interface）失败。\n"
+            f"  已搜索的安装根：{searched}\n"
+            "  逐条排查：\n"
+            "    1) CST Studio Suite 必须是 64 位安装（含 Python 集成组件）；\n"
+            "    2) Python 必须是 3.10.x 64 位（CST 的 _cst_interface 是 cp310 pyd）；\n"
+            "    3) CST 装在非常规位置时，设环境变量 CST_ROOT=<安装根目录>，例如\n"
+            '       set CST_ROOT=C:\\Program Files\\CST Studio Suite 2025\n'
+            "    4) 只跑离线测试时不需要 CST：先 import tests/_stub 再 import 本模块。\n"
+            f"  原始错误：{type(exc).__name__}: {exc}"
+        ) from exc
+
+
+interface = _load_interface()
 
 # CST 默认单位：Length=mm, Frequency=GHz（新建 MWS 工程即如此），建模坐标直接用 mm。
 COMPONENT = "component1"
@@ -222,7 +275,7 @@ def _to_complex_list(y) -> "list[complex]":
 # --------------------------------------------------------------------------- #
 # provenance and result scoring (used by run_study / manifest)
 # --------------------------------------------------------------------------- #
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 SKILL_NAME = "cst-automation"
 
 
@@ -251,6 +304,12 @@ def cst_version_string() -> str:
                 return p.read_text(encoding="utf-8", errors="replace").strip().splitlines()[0]
         except OSError:
             continue
+    # 安装目录名本身形如 "CST Studio Suite 2025"；这是路径事实，不是猜版本号
+    import re
+
+    m = re.search(r"CST Studio Suite (\d{4})", Path(root).name)
+    if m:
+        return f"{m.group(1)}（由安装目录名推断）"
     return ""
 
 
@@ -285,6 +344,76 @@ def score_export(path: str | os.PathLike, goal) -> float:
     if hasattr(goal, "evaluate"):
         return float(goal.evaluate(freqs, values))
     return float(goal(freqs, values))
+
+
+def analyze_curve(
+    path: str | os.PathLike,
+    *,
+    ref_db: float = -10.0,
+    band: "tuple[float, float] | None" = None,
+) -> dict:
+    """从一个导出的 1D 曲线里算谐振点与相对带宽（纯离线，不需要 CST）。
+
+    这是天线/滤波器工作里最常见的三个数：谐振频率、回波损耗最优点、相对带宽。
+    以前每次都要在别处写一遍插值，现在放在库里，连"导出的到底是不是 dB"都由
+    :func:`parse_export` 判断（复杂曲线会先转 dB）。
+
+    参数
+    ----
+    path
+        导出的 ASCII 文件（`export_result` 的产物）。
+    ref_db
+        参考门限，默认 −10 dB（|S11| 低于它的频段视为"工作带内"）。
+    band
+        只在 ``(lo, hi)`` GHz 内找谐振点与门限交叉；默认全频段。
+
+    返回
+    ----
+    dict
+        ``points`` 是导出文件里的采样点数；``f_res_ghz`` 是最小值所在频率；
+        ``min_db`` 是最小值；``band`` 是按线性插值得到的一对参考门限交叉点（没有
+        交叉时为 ``None``）；``bandwidth_mhz`` 与 ``center_ghz`` 由它派生。
+        数据不足以判定的字段是 ``None``，不是 0 或猜测值。
+    """
+    freqs, vals, is_db = parse_export(path)
+    points = len(freqs)
+    if band is not None:
+        lo, hi = band
+        if lo > hi:
+            raise ValueError(f"band 下界大于上界: {band}")
+        pairs = [(f, v) for f, v in zip(freqs, vals) if lo <= f <= hi]
+    else:
+        pairs = list(zip(freqs, vals))
+    out = {
+        "points": points,
+        "ref_db": float(ref_db),
+        "min_db": None,
+        "f_res_ghz": None,
+        "band": None,
+        "bandwidth_mhz": None,
+        "center_ghz": None,
+    }
+    if not pairs:
+        return out
+    pairs.sort(key=lambda p: p[0])
+    fs, vs = [], []
+    for f, v in pairs:                      # 同频率只留第一个采样，避免插值除零
+        if fs and f == fs[-1]:
+            continue
+        fs.append(float(f))
+        vs.append(float(v) if is_db else 20.0 * math.log10(max(abs(v), 1e-12)))
+    # 取原始采样点上的最小值（不做抛物线细化），这样 f_res_ghz 与 min_db 是同一个
+    # 点上的读数；要更平滑的谐振估计时用 cst_opt.find_resonance()。
+    i = min(range(len(vs)), key=lambda k: vs[k])
+    out["f_res_ghz"] = fs[i]
+    out["min_db"] = vs[i]
+    bw = cst_opt.bandwidth_below(fs, vs, ref_db)
+    if bw is not None:
+        width, lo, hi = bw
+        out["band"] = (lo, hi)
+        out["bandwidth_mhz"] = width * 1000.0
+        out["center_ghz"] = (lo + hi) / 2.0
+    return out
 
 
 def default_project_dir(name: str) -> Path:

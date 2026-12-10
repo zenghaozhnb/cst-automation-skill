@@ -1,4 +1,4 @@
-# 架构与设计决策
+﻿# 架构与设计决策
 
 这份文档面向"要审这个技能到底靠不靠谱"的人：它为什么这样分层、哪些不变量在保护结果的正确性、
 出错时错误以什么形式出现、以及扩展新功能时应该挂在哪个位置。
@@ -11,6 +11,7 @@ SKILL.md / references/*.md        知识层：CST 的坑、验证配方、论文
 scripts/cst_runner.py             执行层：CSTRunner，把"意图"翻译成 VBA + 文件
 scripts/cst_opt.py                算法层：目标函数、DOE、Pareto、模式搜索（纯计算，不碰 CST）
 scripts/selfcheck.py              环境层：CST 安装/版本/DE 端口/依赖，只读
+scripts/check_repo.py             卫生层：文档链接、版本号、绝对路径、CI 覆盖，只读
         │
 cst.interface (本机 CST 自带)     CST 唯一官方 Python 入口：建 DE、开工程、run_solver、锁
         │

@@ -5,7 +5,7 @@
 
 ## 0. 前置
 
-- Windows 10/11，CST Studio Suite 2025（`CST_ROOT` 默认 `D:\CST Studio Suite 2025`）
+- Windows 10/11，CST Studio Suite 2025（默认装在 `C:\Program Files\CST Studio Suite 2025`；装在别处时设 `CST_ROOT`）
 - Python 3.9+（本机 3.10），只用标准库，无第三方依赖
 - 至少 2 GB 可用物理内存；8 万格以上的模型会撞内存上限（见 VALIDATION §5）
 

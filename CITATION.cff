@@ -14,7 +14,7 @@ authors:
 repository-code: "https://github.com/zenghaozhnb/cst-automation-skill"
 url: "https://github.com/zenghaozhnb/cst-automation-skill"
 license: MIT
-version: "0.4.0"
+version: "0.6.0"
 date-released: "2026-12-10"
 keywords:
   - computational electromagnetics

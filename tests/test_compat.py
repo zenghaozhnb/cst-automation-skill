@@ -32,6 +32,14 @@ def check(name, cond, extra=""):
         FAILED.append(name)
 
 
+def _raises(fn, exc=Exception):
+    try:
+        fn()
+    except exc:
+        return True
+    return False
+
+
 class FakeSolid:
     def __init__(self, owner):
         self.owner = owner
@@ -147,7 +155,7 @@ except RuntimeError as e:
 check("CST_LOCK=0 时锁文件仍是别人的", json.loads(LOCK.read_text(encoding="utf-8"))["project"] == "other-chain")
 drop_lock()
 
-print("E. connect_existing 接管清理（项目一收尾语义）")
+print("E. connect_existing 接管清理（早期版本收尾语义）")
 R6 = reload_runner(CST_LOCK="1")
 
 
@@ -251,6 +259,44 @@ check("dict ydata -> complex", cx == [complex(1.0, 2.0)], cx)
 cx2 = R._to_complex_list([1.0, 2.0])
 check("real list -> complex", cx2 == [complex(1.0, 0.0), complex(2.0, 0.0)], cx2)
 exp_h.unlink()
+
+print("K. analyze_curve：谐振点与 −10 dB 带宽（纯离线）")
+def write_curve(path, rows, header="        Frequency / GHz                S1,1/abs,dB"):
+    body = "\n".join(f"  {f:12.6f}  {v:14.6f}" for f, v in rows)
+    path.write_text(header + "\n" + "-" * 60 + "\n" + body + "\n", encoding="utf-8")
+    return path
+
+
+c1 = WORK / "curve_band.txt"
+write_curve(c1, [(4.0, -3.0), (4.5, -10.0), (5.0, -20.0), (5.5, -10.0), (6.0, -3.0)])
+a = R.analyze_curve(c1)
+check("finds the resonance", a["f_res_ghz"] == 5.0 and a["min_db"] == -20.0, a)
+check("−10 dB crossings land on samples", a["band"] == (4.5, 5.5), a["band"])
+check("bandwidth in MHz", a["bandwidth_mhz"] == 1000.0, a)
+check("center derived from band", a["center_ghz"] == 5.0, a)
+
+c1b = WORK / "curve_interp.txt"
+write_curve(c1b, [(4.0, -5.0), (5.0, -20.0), (6.0, -5.0)])
+b = R.analyze_curve(c1b)
+lo, hi = b["band"]
+check("interpolates between samples", abs(lo - 4.3333333333) < 1e-6 and abs(hi - 5.6666666667) < 1e-6, b["band"])
+check("bandwidth from interpolation", abs(b["bandwidth_mhz"] - 1333.3333) < 1e-3, b)
+
+c2 = WORK / "curve_flat.txt"
+write_curve(c2, [(1.0, -3.0), (2.0, -5.0), (3.0, -2.0)])
+a2 = R.analyze_curve(c2)
+check("no crossing -> band None (not 0)", a2["band"] is None and a2["bandwidth_mhz"] is None, a2)
+check("still reports the minimum", a2["min_db"] == -5.0 and a2["f_res_ghz"] == 2.0, a2)
+
+c3 = WORK / "curve_unsorted.txt"
+write_curve(c3, [(6.0, -3.0), (5.0, -20.0), (4.0, -3.0)])
+a3 = R.analyze_curve(c3)
+check("unsorted export still finds resonance", a3["f_res_ghz"] == 5.0 and a3["min_db"] == -20.0, a3)
+check("band window restricts the search", R.analyze_curve(c1, band=(4.9, 6.0))["f_res_ghz"] == 5.0)
+check("window with no data -> all None", R.analyze_curve(c1, band=(7.0, 9.0))["f_res_ghz"] is None)
+check("reversed window -> ValueError", _raises(lambda: R.analyze_curve(c1, band=(6.0, 4.0))))
+for p in (c1, c1b, c2, c3):
+    p.unlink()
 
 drop_lock()
 print()

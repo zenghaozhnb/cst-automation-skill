@@ -1,21 +1,38 @@
 #!/usr/bin/env python
-"""cst-automation 环境自检（只读，不启动 CST、不动任何工程）。
+"""cst-automation 环境自检（只读：不启动 CST，不动任何工程）。
 
 检查项：
-  1. Python 版本与位数（需 3.10，且与 CST 位数一致）
-  2. 定位 CST Studio Suite 安装根（CST_ROOT 或自动探测）
-  3. CST 的 python 库文件是否存在（cst 包 + _cst_interface pyd）
-  4. import cst.interface 是否成功
-  5. 当前生效的环境变量
-最后一行输出 RESULT: OK / RESULT: FAIL，退出码 0 / 1。
+  1. 宿主平台（CST 只有 Windows 版）
+  2. Python 版本与位数（真机需 3.10.x 64 位：`_cst_interface` 是 cp310 pyd）
+  3. CST 安装根（`CST_ROOT` 或自动探测）
+  4. CST 的 Python 库文件（`cst` 包 + `_cst_interface*.pyd`）
+  5. `import cst.interface` 与在跑的 DE 数量
+  6. 技能内文件完整性、运行配置、残留锁
+
+最后一行输出 `RESULT: OK` / `RESULT: FAIL`，退出码 0 / 1。可在没有 CST 的机器上运行：
+它会把缺的东西逐条说清楚，而不是抛 traceback。
 """
-import glob
 import os
+import platform
 import struct
 import sys
 from pathlib import Path
 
 OK, WARN, FAIL, INFO = "[ OK ]", "[WARN]", "[FAIL]", "[INFO]"
+HERE = Path(__file__).resolve().parent
+SKILL = HERE.parent
+
+REQUIRED_FILES = (
+    "SKILL.md",
+    "LICENSE",
+    "README.md",
+    "scripts/cst_runner.py",
+    "scripts/cst_opt.py",
+    "references/cst-interface-guide.md",
+    "references/evidence-and-validation.md",
+    "references/lessons.md",
+    "examples/_wr90.py",
+)
 
 
 def line(tag: str, msg: str) -> None:
@@ -23,11 +40,20 @@ def line(tag: str, msg: str) -> None:
 
 
 def find_cst_roots() -> list:
+    """与 cst_runner._cst_roots 同一套规则：环境变量优先，其次常见的安装位置。"""
+    import glob
+
     found = []
-    env = os.environ.get("CST_ROOT") or os.environ.get("CST_STUDIO_ROOT")
-    if env:
+    for name in ("CST_ROOT", "CST_STUDIO_ROOT"):
+        env = os.environ.get(name, "").strip()
+        if not env:
+            continue
         p = Path(env)
-        found.append(p) if p.is_dir() else line(FAIL, f"CST_ROOT={env} 不是目录")
+        if p.is_dir():
+            if p not in found:
+                found.append(p)
+        else:
+            line(WARN, f"{name}={env} 不是目录，已忽略")
     for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"), "C:\\", "D:\\"):
         if not base:
             continue
@@ -40,37 +66,55 @@ def find_cst_roots() -> list:
 
 def main() -> int:
     failed = False
+    warned = False
 
-    print("== Python ==")
+    def fail(msg: str) -> None:
+        nonlocal failed
+        failed = True
+        line(FAIL, msg)
+
+    def warn(msg: str) -> None:
+        nonlocal warned
+        warned = True
+        line(WARN, msg)
+
+    print("== 宿主平台 ==")
+    if platform.system() != "Windows":
+        fail(f"CST Studio Suite 只有 Windows 版，当前是 {platform.system()}（离线测试仍可跑）")
+    else:
+        line(OK, f"{platform.system()} {platform.release()} ({platform.machine()})")
+
+    print("\n== Python ==")
     bits = struct.calcsize("P") * 8
     ver = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
-    line(OK, f"Python {ver} ({bits}-bit) @ {sys.executable}")
+    line(INFO, f"Python {ver} ({bits}-bit) @ {sys.executable}")
     if sys.version_info[:2] != (3, 10):
-        failed = True
-        line(FAIL, f"需要 Python 3.10（`_cst_interface` 是 cp310 pyd），当前 {ver}")
+        fail(
+            f"真机运行需要 Python 3.10.x（CST 的 `_cst_interface` 是 cp310 pyd），当前 {ver}；"
+            "离线测试不受此限制"
+        )
+    else:
+        line(OK, "Python 3.10.x，与 CST 的 cp310 接口匹配")
     if bits != 64:
-        failed = True
-        line(FAIL, "需要 64 位 Python（与 64 位 CST 一致）")
+        fail("需要 64 位 Python（与 64 位 CST 一致）")
 
     print("\n== CST 安装 ==")
     roots = find_cst_roots()
     if not roots:
-        failed = True
-        line(FAIL, "没找到 CST Studio Suite：装好 CST，或设 CST_ROOT=<安装根目录>")
+        fail("没找到 CST Studio Suite：装好 CST，或设 CST_ROOT=<安装根目录>")
     usable = []
     for root in roots:
         lib = root / "AMD64" / "python_cst_libraries" / "cst"
-        pyds = glob.glob(str(root / "AMD64" / "_cst_interface*.pyd"))
+        pyds = sorted((root / "AMD64").glob("_cst_interface*.pyd"))
         if lib.is_dir() and pyds:
-            line(OK, f"{root}（cst 包 + {Path(pyds[0]).name}）")
+            line(OK, f"{root}（cst 包 + {pyds[0].name}）")
             usable.append(root)
         else:
-            line(WARN, f"{root} 缺 cst 包或 _cst_interface pyd，跳过")
+            warn(f"{root} 缺 cst 包或 _cst_interface pyd，跳过（是否装了 Python 集成组件？）")
     if roots and not usable:
-        failed = True
-        line(FAIL, "找到 CST 目录但没有可用的 python 库（检查是否为 64 位安装）")
+        fail("找到 CST 目录但没有可用的 Python 库（检查是否为 64 位安装）")
 
-    print("\n== 导入 cst.interface ==")
+    print("\n== import cst.interface ==")
     for root in usable:
         for p in (root / "AMD64" / "python_cst_libraries", root / "AMD64"):
             if str(p) not in sys.path:
@@ -84,15 +128,21 @@ def main() -> int:
                 des = interface.running_design_environments()
                 line(OK, f"当前运行中的 CST DE：{len(des)} 个（>0 时注意单实例锁）")
             except Exception as e:  # 没有 CST 在跑时某些环境会抛，不算失败
-                line(WARN, f"查询运行中 DE 失败（通常无害）：{type(e).__name__}: {e}")
+                warn(f"查询运行中 DE 失败（通常无害）：{type(e).__name__}: {e}")
         except Exception as e:
-            failed = True
-            line(FAIL, f"import cst.interface 失败：{type(e).__name__}: {e}")
-            line(WARN, "常见原因：Python 位数/版本与 CST 不匹配，或 CST 没装完整（缺 Python 库组件）")
+            fail(f"import cst.interface 失败：{type(e).__name__}: {e}")
+            line(INFO, "常见原因：Python 位数/版本不匹配，或 CST 安装缺 Python 库组件")
     else:
-        line(WARN, "跳过（没有可用的 CST python 库）")
+        warn("跳过（没有可用的 CST Python 库）")
 
-    print("\n== 环境变量 ==")
+    print("\n== 技能文件完整性 ==")
+    missing = [rel for rel in REQUIRED_FILES if not (SKILL / rel).is_file()]
+    if missing:
+        fail("缺文件：" + ", ".join(missing))
+    else:
+        line(OK, f"{SKILL} 内 {len(REQUIRED_FILES)} 个必需文件齐全")
+
+    print("\n== 运行配置 ==")
     for name, default in (
         ("CST_ROOT", "（自动探测）"),
         ("CST_OUTPUT_ROOT", str(Path.home() / "CST" / "output")),
@@ -102,10 +152,24 @@ def main() -> int:
         ("CST_SWEEP_RESUME", "1"),
     ):
         cur = os.environ.get(name)
-        line(OK if cur else INFO, f"{name} = {cur if cur else default + '（默认）'}")
+        if cur:
+            line(INFO, f"{name} = {cur}（覆盖默认）")
+        else:
+            line(INFO, f"{name} = {default}")
+    lock = Path(os.environ.get("CST_RUNNER_LOCK") or (Path(os.environ.get("TEMP", ".")) / "cst_runner.lock"))
+    if lock.is_file():
+        try:
+            text = lock.read_text(encoding="utf-8").strip()
+            line(WARN if text else INFO, f"锁文件存在：{lock} 内容={text or '（空）'}")
+        except OSError:
+            pass
 
-    print("\nRESULT: " + ("FAIL" if failed else "OK"))
-    return 1 if failed else 0
+    print()
+    if failed:
+        print("RESULT: FAIL")
+        return 1
+    print("RESULT: OK" + ("（有警告）" if warned else ""))
+    return 0
 
 
 if __name__ == "__main__":

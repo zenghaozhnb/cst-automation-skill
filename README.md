@@ -5,7 +5,9 @@
 [![CST](https://img.shields.io/badge/CST-Studio%20Suite%202025-blue)](docs/VALIDATION.md)
 
 让编码 agent（Claude Code / OpenCode / DeepSeek Harness / 其它支持 skill 的 agent）能直接建模、求解、导出并
-**复核** CST 工程；所有能力都在本机 CST 2025 上实测过，读数写在 [`docs/VALIDATION.md`](docs/VALIDATION.md)。
+**复核** CST 工程。所有能力都在一台 Windows 机器上用 **CST Studio Suite 2025** 端到端实测过，读数写在
+[`docs/VALIDATION.md`](docs/VALIDATION.md)；换机器/换版本前请先读[前置条件](#前置条件)与
+[`docs/QUICKSTART.md`](docs/QUICKSTART.md)。
 
 一句话：CST 的 Python 面（`cst.interface`）只提供"往工程 history 里塞 VBA 命令"的通道，剩下的全靠对 VBA 的熟悉度。
 这个技能把那部分熟悉度写成文档，外加一个把脏活都包好的执行库和一套可审计的产物。
@@ -35,24 +37,55 @@
 | 治理 | 单实例锁、幂等、原子 JSON 账本、`verify_export` 一致性断言 |
 | 排障 | 坑清单、求解器排障、证据三档（E1/E2/E3）、论文→模型模板 |
 
+## 前置条件
+
+| 条件 | 要求 | 说明 |
+|---|---|---|
+| 系统 | Windows 10/11 x64 | CST Studio Suite 没有 Linux/macOS 版 |
+| CST | **Studio Suite 2025**，安装时勾选 Python 集成 | 2024 及更早版本**未验证**；缺该组件就没有 `python_cst_libraries` |
+| Python | **3.10.x，64 位** | CST 的 `_cst_interface` 是 cp310 pyd；3.9/3.11/3.12 或 32 位均不可用 |
+| 依赖 | 无第三方包 | 仅标准库 + CST 自带 `cst` 包 |
+| 内存 | ≥ 2 GB 可用 | 网格一大就报 `Not enough memory` |
+| 权限 | 可写 `%TEMP%`（锁/账本）与工程输出目录 | 锁放在 `%TEMP%\cst_runner.lock` |
+
+只跑离线测试与 `examples/00_offline_demo.py` 时，**不需要 CST**，只需 Python 3.10+。
+CST 装在非常规路径时设 `CST_ROOT`（指向含 `AMD64` 的那一层）。逐条验证见
+[`docs/QUICKSTART.md`](docs/QUICKSTART.md) 与 [`docs/FAQ.md`](docs/FAQ.md)。
+
 ## 快速开始
 
 ```powershell
-# 1) 离线回归（不启动 CST，约 20 秒）
+# 0) 没有 CST 也能跑：算法层 + 取数层的离线演示（约 3 秒）
+python examples\00_offline_demo.py
+
+# 1) 离线回归（不启动 CST，约 30 秒）
 python tests\test_compat.py
 python tests\test_lock.py
 python tests\test_idempotent_sweep.py
 python tests\test_opt.py
 python tests\test_study.py
+python scripts\check_repo.py      # 仓库卫生：链接、版本号、绝对路径
 
-# 2) 环境体检（只读）
+# 2) 环境体检（只读）：末行必须是 RESULT: OK
 python scripts\selfcheck.py
 
-# 3) 真机 golden case：WR-90 两端口直通线（约 2.5 分钟）
+# 3) 真机 golden case：WR-90 两端口直通线
 python examples\01_wr90_golden.py   # 约 2.5 分钟
 python examples\02_study.py         # 5 点扫参 + 账本，约 11 分钟
 python examples\03_optimize.py      # 真机优化 6 次，约 9 分钟
 ```
+
+`01_wr90_golden.py` 的最后三行就是"链路通了"的证据：
+
+```
+GOLDEN OK
+  mesh cells = 2730
+  worst |S11| = -102.90 dB (ceiling -30.0)
+  |S21| range = [-0.002, 0.000] dB (flat +-0.1)
+```
+
+网格数会随 CST 版本/机器略有差异，`worst |S11|` 应远低于 −30 dB、`|S21|` 应贴 0 dB；
+对不上说明环境或求解器设置与验证时不同，先看 [`docs/FAQ.md`](docs/FAQ.md)。
 
 第一次建模：
 
@@ -101,9 +134,11 @@ with CSTRunner().new_project("scan") as r:
 | 导出一致性 | 1001/1001 点，max\|Δ\| = 0.0 dB |
 | 负例 | 截断 598 点、导错曲线 142 点、tree 路径错误——三种都被 `verify_export` 判失败 |
 | 离线测试 | 5 个脚本全过（VBA 语法、幂等、锁、扫参账本、优化算法、study/optimize） |
+| 离线 demo | `examples/00_offline_demo.py` 在无 CST 的机器上可跑通（算法层 + 取数层） |
 | 优化 | 自研坐标模式搜索在 6 次评估预算内收敛；CST 内置优化器只有 VBA 配方、未做收敛对比 |
 
-**没验证过的**：CST 2024 及更早、多进程并发、色散/各向异性材料、暗室实测精度（见 VALIDATION §5）。
+**没验证过的**：CST 2024 及更早、Linux/macOS、多进程并发、色散/各向异性材料、暗室实测精度（见 VALIDATION §5）。
+上述读数全部来自**一台** Windows 机器；"别人能下载来用"靠的是离线层与 CI，不是这些读数。
 
 ## 目录
 
@@ -111,19 +146,32 @@ with CSTRunner().new_project("scan") as r:
 SKILL.md                  agent 入口（触发词、工作流、坑清单、状态标签）
 references/               知识库：VBA 速查、论文→模型、证据与验证、优化、排障、踩坑账本
 scripts/cst_runner.py     执行库：CSTRunner（建模/求解/导出/校验/账本）
-scripts/cst_opt.py        算法库：目标函数、DOE、Pareto、模式搜索（纯计算）
-scripts/selfcheck.py      环境体检（CST 安装/版本/DE/依赖）
+scripts/cst_opt.py        算法库：目标函数、DOE、Pareto、模式搜索/差分进化（纯计算）
+scripts/selfcheck.py      环境体检（Python/CST/依赖/DE/文件完整性/锁）
+scripts/check_repo.py     仓库卫生（链接、版本号、绝对路径、令牌、CI 覆盖）
 tests/                    五个离线测试（假对象，不启动 CST）
-examples/                 01_wr90_golden.py（真机回归门）、02_study.py（扫参）、03_optimize.py（优化）
-docs/                     架构、验证报告、复现指南
-.github/workflows/ci.yml  CI：py_compile + 五个离线测试（不含真机）
+examples/                 00 离线演示；01 真机回归门；02 扫参；03 真机优化
+docs/                     QUICKSTART、FAQ、架构、验证报告、复现指南
+.github/workflows/ci.yml  CI：py_compile + 离线测试 + 离线 demo + 仓库卫生
 ```
 
 ## 安装
 
-整个目录放进任一 agent 的工程级技能根即可（`<project>/.dsh/skills/`、`<project>/.claude/skills/`、
-`<project>/.opencode/skills/`），或用技能管理器装到用户级根。只依赖 CST 自带的 `cst.interface` 与 Python 标准库
-（Python 3.9+，本机 3.10）。
+整个目录就是一个技能，放进某一 agent 的技能根即可（目录内必须有 `SKILL.md`）：
+
+| agent | 用户级（所有项目可见） | 项目级 |
+|---|---|---|
+| DeepSeek Harness | `~/.dsh/skills/cst-automation` | `<项目>/.dsh/skills/cst-automation` |
+| Claude Code | `~/.claude/skills/cst-automation` | `<项目>/.claude/skills/cst-automation` |
+| OpenCode | — | `<项目>/.opencode/skills/cst-automation` |
+
+```powershell
+git clone https://github.com/zenghaozhnb/cst-automation-skill.git "$env:USERPROFILE\.dsh\skills\cst-automation"
+```
+
+不需要 `pip install`：只依赖 CST 自带的 `cst` 包与 Python 标准库。装完先跑
+`python scripts\selfcheck.py`，末行 `RESULT: OK` 再往下用；完整步骤见
+[`docs/QUICKSTART.md`](docs/QUICKSTART.md)。
 
 ## 设计原则
 
@@ -135,10 +183,13 @@ docs/                     架构、验证报告、复现指南
 
 ## 已知限制
 
-- 只用 CST 2025 验证；2024 及更早未测（`cst.interface` 启动签名可能不同）。
+- 只用 CST 2025 在**一台** Windows 机器上验证；2024 及更早未测（`cst.interface` 启动签名可能不同），
+  Linux/macOS 不适用（CST 无此平台版本）。
 - 单实例、单进程；没有并行扫点。
 - 结果读取走"导出文件"路线，不支持直接锁工程的 `cst.results` 实时监控。
 - 内存受限环境（< 2 GB 可用）需要按 `references/lessons.md` 降网格。
+- 求解耗时强依赖网格与监视器数量；本仓给的分钟数是大致值（本机 2.5–60 分钟）。
+- 内置优化器（TRF/CMA-ES/GA/PSO）只提供 VBA 配方，收敛性未与自研优化器做对比。
 
 ## 引用
 

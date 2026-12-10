@@ -1,15 +1,18 @@
 ---
 name: cst-automation
+license: MIT
 description: CST Studio Suite 2025 电磁仿真自动化（本机实测验证）。触发词：CST 仿真、CST 建模、跑 CST、CST 工程、.cst、S 参数、S11、S21、远场、方向图、场监视器、场分布、扫参、参数扫描、优化、波导、天线、WR-90、cst.interface、CST Studio Suite。Use when building/modifying/running CST models, extracting S-parameters/farfield/field data, parameter sweeps, or optimizer setup on this machine.
 ---
 
 # CST 自动化（CST Studio Suite 2025，本机实测）
 
-## 环境事实（勿改）
+## 环境事实（参考；每台机器不同，先体检）
 
-- CST Studio Suite 2025：`D:\CST Studio Suite 2025\`（2025.0 Release 2024-08-30）
-- Python：系统 Python 3.10.2 即可（`_cst_interface.cp310` 可用），**无需** CST 自带 Python
-- 导入（runner 已内置两处 sys.path）：`AMD64\python_cst_libraries`（`cst` 包）+ `AMD64`（`_cst_interface`）
+- CST：**CST Studio Suite 2025**（2025.0 Release 2024-08-30 起）。默认装在 `C:\Program Files\CST Studio Suite 2025\`；
+  runner 会按 `CST_ROOT` → `CST_STUDIO_ROOT` → `Program Files` → `C:\` → `D:\` 自动探测，装在别处就设 `CST_ROOT`。
+- Python：**3.10.x 64 位**（`_cst_interface.cp310` 可用），**无需** CST 自带 Python；3.9/3.11/3.12 或 32 位均不可用。
+- 导入（runner 已内置两处 sys.path）：`<CST_ROOT>\AMD64\python_cst_libraries`（`cst` 包）+ `<CST_ROOT>\AMD64`（`_cst_interface`）。
+- 先用体检脚本确认：`python scripts\selfcheck.py`，末行 `RESULT: OK` 才动手；新机器读 `docs/QUICKSTART.md`。
 - API 启动的 DE 处于 quiet/scripting 模式（`in_quiet_mode() == True`）：会显示
   "Quiet/Scripting mode is active" 通知框，属正常现象，不影响自动化
 - 工程默认目录：`$CST_OUTPUT_ROOT/<名称>/`，默认 `~/CST/output`（`new_project("名称")` 自动处理）
@@ -177,5 +180,7 @@ cleanup_cst()                                  # 收尾：关闭 CST 进程
 - `docs/ARCHITECTURE.md` — 分层、三条正确性不变量、错误模型、扩展点、未做的事
 - `docs/VALIDATION.md` — 本机验证报告：WR-90 直通线回归、Zhang 2016 复现、主平面切面对齐、导出一致性
 - `docs/REPRODUCIBILITY.md` — 复现命令、时间预算、换机器注意事项
+- `docs/QUICKSTART.md` — 新用户 15 分钟上手（前置条件、安装、验证、第一次真机运行）
+- `docs/FAQ.md` — 按报错原文查的常见问题（导入失败、锁残留、内存不足、点数不一致等）
 - `tests/` — 五个离线测试（假对象，不启动 CST），改代码后的回归门
 - `examples/` — `01_wr90_golden.py`（真机回归门，约 2.5 分钟）、`02_study.py`（槽宽 5 点扫参 + 账本续跑，约 11 分钟）、`03_optimize.py`（真机模式搜索，6 次求解约 9 分钟；`--verify-only` 复核）
