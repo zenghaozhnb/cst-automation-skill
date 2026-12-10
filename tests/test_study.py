@@ -13,6 +13,10 @@ from pathlib import Path
 SCRIPTS = os.environ.get("CST_SKILL_SCRIPTS") or str(Path(__file__).resolve().parents[1] / "scripts")
 sys.path.insert(0, SCRIPTS)
 
+import _stub  # noqa: E402
+
+_stub.install()
+
 import cst_opt as O  # noqa: E402
 import cst_runner as R  # noqa: E402
 
