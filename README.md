@@ -29,7 +29,7 @@
 | 求解 | 时域求解（同步，报真实错误）、网格生成、求解器精度设置 |
 | 导出 | S 参数 ASCII、远场 CSV（θ/φ 网格）、场点云；**导出后逐点回读校验** |
 | 参数研究 | `run_study()` 批量设计点、续跑账本、目标函数评分、最优设计 |
-| 优化 | `optimize()` 坐标模式搜索（预算可控、可解释）；CST 内置 TRF/CMA-ES/GA/PSO 的 VBA 配方 |
+| 优化 | `optimize()` 坐标模式搜索或差分进化（`method="pattern"` / `"de"`，预算可控、可复现）；CST 内置 TRF/CMA-ES/GA/PSO 的 VBA 配方 |
 | DOE | LHS / 全因子 / OAT、敏感性斜率、Pareto 前沿、可贴论文的 markdown 表 |
 | 取数 | 离线读 ASCII（无需 CST）、`cst.results` 只读路径、运行指纹 manifest |
 | 治理 | 单实例锁、幂等、原子 JSON 账本、`verify_export` 一致性断言 |

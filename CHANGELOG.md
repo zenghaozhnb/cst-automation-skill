@@ -12,6 +12,7 @@
   多目标（`pareto_front`、`best_record`）、报告表（`design_table`）、坐标模式搜索（`pattern_search`）。
 - `CSTRunner.run_study()`：批量设计点 + 目标函数 + 续跑账本 + 最优设计。
 - `CSTRunner.optimize()`：坐标模式搜索驱动 CST，预算可控，失败点可软处理，写 `_optimization.json`。
+- `cst_opt.differential_evolution()`：DE/rand/1/bin，盒约束、固定种子可复现、预算硬上限；`optimize(method="de")` 把它接到真机求解上，账本新增 `method` 字段。
 - `CSTRunner.manifest()`：运行指纹（技能版本、Python、平台、CST 版本、`CST_*` 环境变量）。
 - `parse_export()` / `score_export()` / `cst_version_string()` / `CSTRunner.evaluate_design()`。
 - `references/optimization.md`：三种优化路线（脚本扫点 / CST 内置优化器 / 代理模型）的取舍、内置优化器

@@ -1374,6 +1374,9 @@ class CSTRunner:
         bounds=None,
         max_evals: int = 24,
         step_floor: float = 0.2,
+        method: str = "pattern",
+        popsize: int = 4,
+        seed: int = 0,
         solve_timeout: int = 1200,
         must_contain: str | None = None,
         fail_soft: bool = True,
@@ -1389,6 +1392,10 @@ class CSTRunner:
         project we can already run (see `references/optimization.md` for the
         built-in-optimizer recipe when you want it).
 
+        - ``method``: ``"pattern"`` (compass search, needs ``deltas``) or
+          ``"de"`` (differential evolution, needs ``bounds`` for every parameter;
+          better on narrow rotated valleys, pays for a population)
+        - ``popsize``/``seed``: DE only; the seed makes a search reproducible
         - ``start``/``deltas``/``bounds``: dicts of parameter name → value/step/(lo, hi)
         - ``out_pattern``: path template with parameter names and ``{i}``
         - ``fail_soft``: a failed solve scores as ``1e9`` (worst) and the search
@@ -1396,13 +1403,14 @@ class CSTRunner:
         - writes ``<export_dir>/_optimization.json``: every evaluation with its
           parameters, score and file, plus provenance — re-runnable and auditable
         """
-        from cst_opt import pattern_search
+        from cst_opt import differential_evolution, pattern_search
 
         man_path = Path(manifest) if manifest is not None else (self.export_dir / "_optimization.json")
         goal_name = getattr(goal, "name", getattr(goal, "__name__", "score"))
         records: list = []
         state = {
             "schema": 1,
+            "method": method,
             "goal": goal_name,
             "goal_description": getattr(goal, "description", ""),
             "start": {k: float(v) for k, v in start.items()},
@@ -1430,10 +1438,20 @@ class CSTRunner:
                 raise RuntimeError(f"设计点失败: {p} -> {res['error']}")
             return 1e9
 
-        result = pattern_search(
-            evaluate, start, deltas, bounds=bounds,
-            max_evals=max_evals, step_floor=step_floor, cache=cache,
-        )
+        if method == "de":
+            if not bounds:
+                raise ValueError("method='de' 需要 bounds（每个参数一个 (lo, hi)）")
+            result = differential_evolution(
+                evaluate, bounds, popsize=popsize, max_evals=max_evals,
+                seed=seed, cache=cache,
+            )
+        elif method == "pattern":
+            result = pattern_search(
+                evaluate, start, deltas, bounds=bounds,
+                max_evals=max_evals, step_floor=step_floor, cache=cache,
+            )
+        else:
+            raise ValueError(f"未知 method: {method!r}（可选 'pattern' / 'de'）")
         state.update(
             updated_at=time.strftime("%Y-%m-%d %H:%M:%S"),
             best={"params": result["x"], "score": result["score"]},

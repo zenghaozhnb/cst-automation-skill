@@ -552,6 +552,117 @@ def pattern_search(
     }
 
 
+def differential_evolution(
+    evaluate: Callable[[dict], float],
+    bounds: Mapping[str, tuple],
+    *,
+    popsize: int = 5,
+    max_evals: int = 40,
+    F: float = 0.7,
+    CR: float = 0.9,
+    seed: int = 0,
+    cache: dict | None = None,
+) -> dict:
+    """DE/rand/1/bin on a box-constrained, lower-is-better objective.
+
+    Why this next to ``pattern_search``: compass search walks one axis at a time
+    and stalls on a narrow, rotated valley (common when two dimensions trade off,
+    e.g. patch length against feed inset).  Differential evolution moves whole
+    vectors, so it escapes those valleys with the same black-box interface —
+    ``evaluate(design) -> float``, one solver run per point.
+
+    - ``bounds``: **required** — ``{name: (lo, hi)}``; DE needs a box
+    - ``popsize``: individuals per generation (>= 3; 5 is a good default)
+    - ``F``: differential weight, ``CR``: crossover rate (0.7/0.9 are the
+      literature defaults for 2–10 dimensions)
+    - ``max_evals``: hard cap on real evaluations — the budget you can afford
+    - ``seed``: fixed by default, so a run is reproducible given the same
+      objective; every point is logged with its generation tag
+    - ``cache`` (dict) is honoured, so a point seen twice costs nothing
+
+    Returns ``{"x", "score", "evals", "history", "generations", "converged"}``.
+    ``converged`` is always ``False``: DE has no step floor, the honest stop
+    condition is the evaluation budget.
+    """
+    import random
+
+    if max_evals < 1:
+        raise ValueError("max_evals must be >= 1")
+    if popsize < 3:
+        raise ValueError("popsize must be >= 3")
+    keys = list(bounds)
+    if not keys:
+        raise ValueError("bounds 不能为空")
+    lo = {k: float(bounds[k][0]) for k in keys}
+    hi = {k: float(bounds[k][1]) for k in keys}
+    for k in keys:
+        if hi[k] <= lo[k]:
+            raise ValueError(f"bounds 上界必须大于下界: {k}")
+
+    memo = cache if cache is not None else {}
+    history: list[dict] = []
+    used = [0]
+    rng = random.Random(seed)
+
+    def _clip(p: Mapping[str, float]) -> dict:
+        return {k: min(max(float(p[k]), lo[k]), hi[k]) for k in keys}
+
+    def _key(p: Mapping[str, float]) -> tuple:
+        return tuple(round(float(p[k]), 12) for k in keys)
+
+    def _eval(p: Mapping[str, float], tag: str) -> float:
+        p = _clip(p)
+        k = _key(p)
+        if k in memo:
+            return memo[k]
+        score = float(evaluate(p))
+        memo[k] = score
+        used[0] += 1
+        history.append({"params": dict(p), "score": score, "tag": tag})
+        return score
+
+    pop = []
+    for _ in range(popsize):
+        if used[0] >= max_evals:
+            break
+        ind = {k: rng.uniform(lo[k], hi[k]) for k in keys}
+        pop.append({"x": ind, "score": _eval(ind, "init")})
+    pop.sort(key=lambda d: d["score"])
+    best = {"x": dict(pop[0]["x"]), "score": pop[0]["score"]}
+    generations = 0
+
+    # A population smaller than 4 cannot donate three distinct vectors; with a
+    # budget that small, "the best of a random sample" is the honest answer.
+    while used[0] < max_evals and len(pop) >= 4:
+        generations += 1
+        for i in range(len(pop)):
+            if used[0] >= max_evals:
+                break
+            donors = rng.sample([j for j in range(len(pop)) if j != i], 3)
+            a, b, c = (pop[j] for j in donors)
+            mutant = _clip({k: a["x"][k] + F * (b["x"][k] - c["x"][k]) for k in keys})
+            jrand = rng.randrange(len(keys))
+            trial = {}
+            for n, k in enumerate(keys):
+                take = rng.random() < CR or n == jrand
+                trial[k] = mutant[k] if take else pop[i]["x"][k]
+            score = _eval(trial, f"gen{generations}")
+            if score < pop[i]["score"] - 1e-12:
+                pop[i] = {"x": trial, "score": score}
+        pop.sort(key=lambda d: d["score"])
+        if pop[0]["score"] < best["score"] - 1e-12:
+            best = {"x": dict(pop[0]["x"]), "score": pop[0]["score"]}
+
+    return {
+        "x": dict(best["x"]),
+        "score": best["score"],
+        "evals": used[0],
+        "history": history,
+        "generations": generations,
+        "converged": False,
+    }
+
+
 def goal_value_at(name: str, f_ghz: float, direction: str = "min") -> Goal:
     """Value at one frequency with an explicit direction (max-style goals)."""
     return Goal(

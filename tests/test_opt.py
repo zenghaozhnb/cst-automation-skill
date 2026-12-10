@@ -152,6 +152,33 @@ try:
 except ValueError:
     check("pattern_search validates parameter names", True)
 
+print("[differential evolution]")
+quad = lambda p: (p["a"] - 2.0) ** 2 + 2.0 * (p["b"] - 3.0) ** 2          # noqa: E731
+box = {"a": (0.0, 5.0), "b": (0.0, 5.0)}
+de = O.differential_evolution(quad, box, popsize=6, max_evals=200, seed=1)
+check("differential_evolution reaches the quadratic minimum",
+      abs(de["x"]["a"] - 2.0) < 0.05 and abs(de["x"]["b"] - 3.0) < 0.05, str(de["x"]))
+check("differential_evolution respects the evaluation budget", de["evals"] <= 200)
+check("differential_evolution logs every real evaluation",
+      len(de["history"]) == de["evals"])
+check("differential_evolution is deterministic for a fixed seed",
+      O.differential_evolution(quad, box, popsize=6, max_evals=200, seed=1) == de)
+check("differential_evolution honours a caller cache",
+      len(O.differential_evolution(quad, box, popsize=6, max_evals=200, seed=1,
+                                   cache=dict())["history"]) == 200)
+tiny = O.differential_evolution(quad, box, max_evals=3)
+check("differential_evolution survives a budget below the population", tiny["evals"] <= 3)
+try:
+    O.differential_evolution(quad, {"a": (5.0, 0.0)})
+    check("differential_evolution validates bounds", False)
+except ValueError:
+    check("differential_evolution validates bounds", True)
+try:
+    O.differential_evolution(quad, box, popsize=2)
+    check("differential_evolution validates popsize", False)
+except ValueError:
+    check("differential_evolution validates popsize", True)
+
 print("[reporting]")
 tbl = O.design_table([{"Lp": 12.0, "s11_db": -20.5}], ["Lp", "s11_db"])
 check("design_table emits a markdown table", tbl.startswith("| Lp | s11_db |"))

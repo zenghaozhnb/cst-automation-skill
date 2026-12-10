@@ -86,7 +86,7 @@ cleanup_cst()                                  # 收尾：关闭 CST 进程
 - **扫点用 `run_study()`**：一次传一批设计点（`[{参数: 值}, ...]`）+ 一个目标函数，逐点求解、评分、写账本，
   返回最优设计。中断重跑自动跳过已完成的点。目标函数来自 `cst_opt`：`min_in_band` / `max_in_band` /
   `value_at_goal` / `bandwidth_goal`，也可以传任意 `callable(freqs, values) -> float`
-- **优化用 `optimize()`**：坐标模式搜索（无梯度、预算可控），参数带边界，每步可解释；单点失败记 `1e9` 继续，
+- **优化用 `optimize()`**：默认坐标模式搜索（无梯度、预算可控），变量互相补偿时换 `method="de"`（差分进化，需给齐 `bounds`，`seed` 固定即可复现），参数都带边界，每步可解释；单点失败记 `1e9` 继续，
   `fail_soft=False` 则立即失败。它不碰 CST 内置优化器，所以在任意版本的工程上都能跑
 - **DOE 与敏感性用 `cst_opt`**：`latin_hypercube()` 采样、`oat_sensitivity()` 看"先调谁"、
   `pareto_front()` 做多目标取舍、`design_table()` 直接生成可贴进论文的 markdown 表

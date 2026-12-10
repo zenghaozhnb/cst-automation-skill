@@ -126,9 +126,28 @@ opt = r.optimize(start={"Lp": 13.0, "d": 19.0},
                  max_evals=24, step_floor=0.2)
 ```
 
-实现是**坐标模式搜索**：每轮沿各坐标 ±step 试探，取最优，全部失败则 step 减半，低于 `step_floor` 收敛。
-优点：无梯度、无模型、每步可解释，预算完全可控（`max_evals`）。缺点：高维 (> 6) 时评估次数线性增长，
-此时按第 3 节上代理模型，或用 CST 的 CMA-ES。
+默认实现是**坐标模式搜索**：每轮沿各坐标 ±step 试探，取最优，全部失败则 step 减半，低于 `step_floor` 收敛。
+优点：无梯度、无模型、每步可解释，预算完全可控（`max_evals`）。缺点：一次只动一个轴，遇到旋转的窄谷
+（两个尺寸互相补偿）会来回横跳；此时换成 `method="de"`：
+
+```python
+opt = r.optimize(start={"Lp": 13.0, "d": 19.0},
+                 deltas={"Lp": 1.0, "d": 1.0},      # pattern 用；de 忽略
+                 goal=goal,
+                 export_tree="1D Results\\S-Parameters\\S1,1",
+                 out_pattern=str(r.export_dir / "de_L{Lp:.2f}_d{d:.2f}.txt"),
+                 bounds={"Lp": (10, 14), "d": (14, 20)},   # de 必须给齐边界
+                 method="de", popsize=4, seed=7,
+                 max_evals=40)
+```
+
+**差分进化（DE/rand/1/bin）**：种群整体移动，不依赖初值，也不要求坐标解耦；`F=0.7`、`CR=0.9` 是
+2–10 维的文献默认值。代价是每代要 `popsize` 次求解，所以小预算下先看模式搜索：`popsize=4` 时
+40 次评估只有 10 代，够从远处拉近、不够收敛到小数点后两位。相同 `seed` 加相同目标函数 = 完全
+相同的历史，这一点写进了 `tests/test_opt.py`。
+
+选择建议：**有像样的初值 → pattern；初值不可信或变量互相补偿 → de**；单次求解 > 10 min → 两者都
+太贵，先按第 3 节做代理模型。
 
 预算估计：`单次求解时间 × (1 + max_evals)`。WR-90 实测 26 s/次，24 次约 10 min；全波工程 10 min/次时，
 24 次就是 4 小时，先考虑代理模型。

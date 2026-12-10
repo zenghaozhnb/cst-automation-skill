@@ -117,6 +117,32 @@ oman = json.loads(Path(opt["manifest"]).read_text(encoding="utf-8"))
 check("optimize manifest records the best", "best" in oman and oman["evals"] >= 5)
 check("optimize never exceeded the budget", opt["evals"] <= 30)
 
+print("[optimize de]")
+opt_de = runner.optimize({"Lp": 14.0, "d": 18.0}, {"Lp": 1.0, "d": 1.0}, goal,
+                         "1D Results\\S-Parameters\\S1,1",
+                         str(root / "de_L{Lp:.2f}_d{d:.2f}.txt"),
+                         bounds={"Lp": (10.0, 14.0), "d": (14.0, 20.0)},
+                         max_evals=40, method="de", popsize=4, seed=7)
+check("optimize(method='de') approaches the true optimum",
+      abs(opt_de["x"]["Lp"] - 12.0) <= 0.6 and abs(opt_de["x"]["d"] - 16.0) <= 0.8,
+      str(opt_de["x"]))
+check("optimize(method='de') stays inside the budget", opt_de["evals"] <= 40)
+deman = json.loads(Path(opt_de["manifest"]).read_text(encoding="utf-8"))
+check("de manifest records the method", deman["method"] == "de")
+check("de manifest records the best", "best" in deman)
+try:
+    runner.optimize({"Lp": 14.0}, {"Lp": 1.0}, goal, "1D Results\\S-Parameters\\S1,1",
+                    str(root / "no_bounds_{Lp}.txt"), max_evals=2, method="de")
+    check("optimize(method='de') demands bounds", False)
+except ValueError:
+    check("optimize(method='de') demands bounds", True)
+try:
+    runner.optimize({"Lp": 14.0}, {"Lp": 1.0}, goal, "1D Results\\S-Parameters\\S1,1",
+                    str(root / "bad_method_{Lp}.txt"), max_evals=2, method="simplex")
+    check("optimize rejects an unknown method", False)
+except ValueError:
+    check("optimize rejects an unknown method", True)
+
 print("[manifest / provenance]")
 env_backup = dict(os.environ)
 os.environ["CST_IDEMPOTENT"] = "1"
