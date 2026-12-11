@@ -32,3 +32,9 @@ jobs:
           python tests/test_idempotent_sweep.py
           python tests/test_opt.py
           python tests/test_study.py
+
+      - name: offline demo (algorithm + parsing layers, no CST)
+        run: python examples/00_offline_demo.py
+
+      - name: repository hygiene (links, versions, absolute paths, CI coverage)
+        run: python scripts/check_repo.py
