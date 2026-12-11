@@ -18,6 +18,18 @@ import struct
 import sys
 from pathlib import Path
 
+def _force_utf8_stdio() -> None:
+    """Windows 控制台默认 cp1252，打印中文会 UnicodeEncodeError（CI 上实测）。"""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")     # type: ignore[attr-defined]
+        except (AttributeError, ValueError):
+            pass
+
+
+_force_utf8_stdio()
+
+
 OK, WARN, FAIL, INFO = "[ OK ]", "[WARN]", "[FAIL]", "[INFO]"
 HERE = Path(__file__).resolve().parent
 SKILL = HERE.parent

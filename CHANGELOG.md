@@ -22,6 +22,8 @@
 - `cst_version_string()` 在 API 不返回版号时，从安装目录名（`CST Studio Suite 2025`）推断年份。
 - `selfcheck.py` 移入源目录（原只存在于发布副本），与仓库同源。
 - 文档中的本机绝对路径（CST 盘符、论文 PDF 路径）改为通用描述。
+- check_repo.py / selfcheck.py 强制 stdout 为 UTF-8：Windows 控制台默认 cp1252，
+  打印中文会 UnicodeEncodeError（CI 的 Windows 任务实测挂在 print 上，Linux 任务不受影响）。
 
 ### 文档
 - README 增加"前置条件"表（系统/CST/精确 Python 版本/依赖/内存）、每客户端安装表、

@@ -24,6 +24,18 @@ import re
 import sys
 from pathlib import Path
 
+def _force_utf8_stdio() -> None:
+    """Windows 控制台默认 cp1252，打印中文会 UnicodeEncodeError（CI 上实测）。"""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")     # type: ignore[attr-defined]
+        except (AttributeError, ValueError):
+            pass
+
+
+_force_utf8_stdio()
+
+
 OK, FAIL, INFO = "[ OK ]", "[FAIL]", "[INFO]"
 
 REQUIRED = (
