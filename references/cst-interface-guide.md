@@ -272,6 +272,35 @@ r.subtract("wg_void", "wg_pec")
 
 远场结果名含频率小数，路径可能是 `Farfields\farfield f=25 [1]` 或 `f=25.0 [1]`。导出前先 `SelectTreeItem` 探测，或用 `proj.result1d()` 读取。
 
+### F. 多边形拉伸（Polygon3D + ExtrudeCurve，2026-12-11 实测）
+
+```vba
+Curve.NewCurve "c1"
+With Polygon3D
+ .Reset
+ .Name ("p1")
+ .Curve ("c1")
+ .Point ("x1", "y1", "z1")
+ ...                 ' 最后一个点必须等于第一个点，否则 Create 报
+ .Create             ' (&H8000ffff) The specified curve is not closed and planar
+End With
+With ExtrudeCurve
+ .Reset
+ .Name ("solid1")
+ .Component ("component1")
+ .Material ("PEC")
+ .Thickness ("1.0")
+ .Twistangle ("0.0")
+ .Taperangle ("0.0")
+ .Curve ("c1:p1")
+ .Create
+End With
+```
+
+三条硬约束：**闭合**（首尾同点）、**共面**、**一次 rebuild**（曲线+拉伸要批量追加，
+中途 rebuild 会让 ExtrudeCurve 二次消费曲线，DE 崩溃）。`CSTRunner.add_polygon_extrude()`
+已经替你补闭合点；镜像结构（左右偶极子臂）同点序下法向相反，第二个的 `Thickness` 要取负。
+
 ## 本机增补（2026-09-16 实测）
 
 ### 参数读写

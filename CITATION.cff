@@ -1,4 +1,4 @@
-cff-version: 1.2.0
+﻿cff-version: 1.2.0
 message: "If you use this skill in a paper, please cite it as below."
 title: "cst-automation: CST Studio Suite 2025 automation skill for coding agents"
 abstract: >-
@@ -14,8 +14,8 @@ authors:
 repository-code: "https://github.com/zenghaozhnb/cst-automation-skill"
 url: "https://github.com/zenghaozhnb/cst-automation-skill"
 license: MIT
-version: "0.6.0"
-date-released: "2026-12-10"
+version: "0.6.1"
+date-released: "2026-12-11"
 keywords:
   - computational electromagnetics
   - CST Studio Suite

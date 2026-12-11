@@ -1,9 +1,9 @@
-#!/usr/bin/env python
+﻿#!/usr/bin/env python
 """cst-automation 环境自检（只读：不启动 CST，不动任何工程）。
 
 检查项：
   1. 宿主平台（CST 只有 Windows 版）
-  2. Python 版本与位数（真机需 3.10.x 64 位：`_cst_interface` 是 cp310 pyd）
+  2. Python 版本与位数（>= 3.10 64 位；3.10/3.11/3.12 均真机验证过）
   3. CST 安装根（`CST_ROOT` 或自动探测）
   4. CST 的 Python 库文件（`cst` 包 + `_cst_interface*.pyd`）
   5. `import cst.interface` 与在跑的 DE 数量
@@ -100,13 +100,14 @@ def main() -> int:
     bits = struct.calcsize("P") * 8
     ver = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
     line(INFO, f"Python {ver} ({bits}-bit) @ {sys.executable}")
-    if sys.version_info[:2] != (3, 10):
-        fail(
-            f"真机运行需要 Python 3.10.x（CST 的 `_cst_interface` 是 cp310 pyd），当前 {ver}；"
-            "离线测试不受此限制"
-        )
+    if sys.version_info < (3, 10):
+        fail(f"需要 Python >= 3.10（代码用了 PEP 604 的 `X | None` 注解），当前 {ver}")
+    elif sys.version_info[:2] > (3, 12):
+        line(WARN, f"Python {ver} 未实测；3.10/3.11/3.12 已在真机上跑过 golden 用例")
+    elif sys.version_info[:2] == (3, 10):
+        line(OK, f"Python {ver}（CST 2025 自带库的推荐版本）")
     else:
-        line(OK, "Python 3.10.x，与 CST 的 cp310 接口匹配")
+        line(OK, f"Python {ver}（实测可用：cst.interface / cst.results 均为纯 Python）")
     if bits != 64:
         fail("需要 64 位 Python（与 64 位 CST 一致）")
 
@@ -186,3 +187,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+

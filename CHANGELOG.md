@@ -3,6 +3,22 @@
 所有值得记录的变更都写在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.6.1] — 2026-12-11
+
+### 新增
+- `read_result_offline(tree_item, project=...)`：可以传 `.cst` 路径或工程目录，**不需要**先打开工程
+  就能离线读结果（此前只能读当前打开的那个工程，关掉 DE 即失效）。
+- `add_polygon_extrude()` 自动补闭合点：CST 的 `Polygon3D` 要求首尾同点，只给 4 个角点会报
+  `The specified curve is not closed and planar`；现在函数替你补齐，点少于 3 个直接 `ValueError`。
+
+### 修复
+- `docs/VALIDATION.md` §5 新增"能力矩阵核对"：多边形拉伸、布尔减、场点云导出、Python 3.11
+  四个格子从 ⚠️ 升级为 ✅，判据是同一虹膜用三种建模式给出逐点最大差 **0.0001 dB** 的 |S11| 曲线。
+- Python 版本说明纠正：CST 2025 自带 `_cst_interface.cp310/cp311/cp312` 三个 pyd，
+  3.10/3.11/3.12 都可用（原文误写"只有 3.10.x"）；`selfcheck.py` 的版本闸门同步放宽。
+- `references/cst-interface-guide.md` 增加「多边形拉伸」VBA 模板与三条硬约束；
+  `references/lessons.md` 补两条当日新坑。
+
 ## [0.6.0] — 2026-12-10
 
 ### 新增

@@ -10,7 +10,7 @@ description: CST Studio Suite 2025 电磁仿真自动化（本机实测验证）
 
 - CST：**CST Studio Suite 2025**（2025.0 Release 2024-08-30 起）。默认装在 `C:\Program Files\CST Studio Suite 2025\`；
   runner 会按 `CST_ROOT` → `CST_STUDIO_ROOT` → `Program Files` → `C:\` → `D:\` 自动探测，装在别处就设 `CST_ROOT`。
-- Python：**3.10.x 64 位**（`_cst_interface.cp310` 可用），**无需** CST 自带 Python；3.9/3.11/3.12 或 32 位均不可用。
+- Python：**3.10 / 3.11 / 3.12，64 位**（CST 2025 的 `AMD64` 下自带 `_cst_interface.cp310/cp311/cp312` 三个 pyd；3.9 及以下被本 skill 的 `X | None` 注解挡住，3.13 无对应 pyd）。**无需** CST 自带解释器；真机实测 3.10.2 与 3.11.0 均全流程通过。
 - 导入（runner 已内置两处 sys.path）：`<CST_ROOT>\AMD64\python_cst_libraries`（`cst` 包）+ `<CST_ROOT>\AMD64`（`_cst_interface`）。
 - 先用体检脚本确认：`python scripts\selfcheck.py`，末行 `RESULT: OK` 才动手；新机器读 `docs/QUICKSTART.md`。
 - API 启动的 DE 处于 quiet/scripting 模式（`in_quiet_mode() == True`）：会显示

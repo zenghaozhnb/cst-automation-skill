@@ -329,6 +329,24 @@ finally:
     (fake_root / "AMD64").rmdir()
     fake_root.rmdir()
 
+print("M. 多边形自动闭合 + 离线读的显式工程参数")
+m_poly = fake_runner(R)
+m_poly.add_polygon_extrude("plate", [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)], 1.0)
+points_entries = [i for i in m_poly.m.items if ".Point" in i["contents"]]
+n_points = points_entries[0]["contents"].count(".Point") if points_entries else 0
+check("4 个角点被补成 5 点（含闭合点）", n_points == 5, n_points)
+check("少于 3 点直接 ValueError",
+      _raises(lambda: m_poly.add_polygon_extrude("bad", [(0, 0, 0), (1, 0, 0)], 1.0), ValueError))
+
+proj_dir = WORK / "offline_proj"
+proj_dir.mkdir(exist_ok=True)
+proj_cst = proj_dir / "offline_proj.cst"
+proj_cst.write_bytes(b"stub")
+bare = R.CSTRunner()
+check("显式 .cst 路径可解析", bare._results_file(proj_cst) == proj_cst)
+check("显式工程目录可解析", bare._results_file(proj_dir) == proj_cst)
+check("没有当前工程时返回 None", bare._results_file() is None)
+
 drop_lock()
 print()
 if FAILED:

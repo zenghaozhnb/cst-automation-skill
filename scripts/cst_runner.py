@@ -1,4 +1,4 @@
-"""CST Studio Suite 2025 自动化执行器（基于 cst.interface）。
+﻿"""CST Studio Suite 2025 自动化执行器（基于 cst.interface）。
 
 封装了在本机实测验证过的连接/建模/求解/导出模式。
 所有几何创建走 model3d.add_to_history(VBA 字符串) + full_history_rebuild()，
@@ -275,7 +275,7 @@ def _to_complex_list(y) -> "list[complex]":
 # --------------------------------------------------------------------------- #
 # provenance and result scoring (used by run_study / manifest)
 # --------------------------------------------------------------------------- #
-__version__ = "0.6.0"
+__version__ = "0.6.1"
 SKILL_NAME = "cst-automation"
 
 
@@ -741,7 +741,10 @@ class CSTRunner:
     ) -> "CSTRunner":
         """任意多边形金属/介质体：Polygon3D 闭合折线 + ExtrudeCurve 沿法向拉伸（实测）。
 
-        points 为 3D 点列（mm），首尾自动闭合（首点重复亦可）；
+        points 为 3D 点列（mm）。**CST 要求曲线闭合**，这里会自动补闭合点：
+        首尾不同则在末尾追加首点（实测 2026-12-11：只给 4 个角点会报
+        "The specified curve is not closed and planar"，补成 5 点即成）。
+        至少 3 个不共线点；共面是硬要求（ExtrudeCurve 只接受平面曲线）。
         圆弧边用 ~13 段折线逼近即可（视觉与电气精度均够用）。
         thickness 为拉伸厚度（mm），负值向法向反侧拉伸。
         ⚠️ 镜像对称的两个多边形（如左右偶极子臂）同点序下法向相反，
@@ -749,6 +752,13 @@ class CSTRunner:
         ⚠️ 曲线+拉伸必须批量追加、最后一次 rebuild()：中途 rebuild 会全量重放
            历史，ExtrudeCurve 二次消费曲线导致 DE 崩溃（本机实测）。
         """
+        pts = [(float(x), float(y), float(z)) for x, y, z in points]
+        if len(pts) < 3:
+            raise ValueError(
+                f"add_polygon_extrude({name!r}): 至少需要 3 个不共线点, 收到 {len(pts)} 个"
+            )
+        if pts[0] != pts[-1]:
+            pts = pts + [pts[0]]
         curve, poly = f"{name}_curve", f"{name}_poly"
         lines = [
             f'Curve.NewCurve "{curve}"',
@@ -757,7 +767,7 @@ class CSTRunner:
             f' .Name ("{poly}")',
             f' .Curve ("{curve}")',
         ]
-        for x, y, z in points:
+        for x, y, z in pts:
             lines.append(' .Point ("%.6f", "%.6f", "%.6f")' % (x, y, z))
         lines += [" .Create", "End With"]
         self.add_history(f"Add polygon {name}", "\n".join(lines), shape=name)
@@ -1377,8 +1387,25 @@ class CSTRunner:
                 return None
 
     # ------------------------------------------------- 离线读结果 / 导出读回校验
-    def _results_file(self) -> Path | None:
-        """定位本工程已存盘的 .cst（离线读结果要求 unpacked 且未加密）。"""
+    def _results_file(self, project=None) -> Path | None:
+        """定位已存盘的 .cst（离线读结果要求 unpacked 且未加密）。
+
+        ``project`` 可给 ``.cst`` 文件或工程目录；缺省用当前打开的工程。
+        显式给路径时**不需要**打开工程，这让离线读可以脱离 DE 单独使用。
+        """
+        if project is not None:
+            p = Path(project)
+            if p.suffix.lower() == ".cst":
+                return p if p.exists() else None
+            if p.is_dir():
+                cand = p / f"{p.name}.cst"
+                if cand.exists():
+                    return cand
+                found = sorted(p.glob("*.cst"))
+                return found[0] if found else None
+            return p if p.exists() else None
+        if not self.project_dir:
+            return None
         d = Path(self.project_dir)
         cand = d / f"{d.name}.cst"
         if cand.exists():
@@ -1386,16 +1413,18 @@ class CSTRunner:
         found = sorted(d.glob("*.cst"))
         return found[0] if found else None
 
-    def read_result_offline(self, tree_item: str, run_id: int = 0):
+    def read_result_offline(self, tree_item: str, run_id: int = 0, project=None):
         """用 `cst.results.ProjectFile` 离线读 1D 结果——**不启动 Design Environment**。
 
         实测（2026-11-30，CST 2025）：读一个 1001 点的 S 参数耗时 0.04 s，数值与 VBA
         ASCIIExport 的结果逐点一致。前提是工程已经 `save()` 成 .cst。
+        ``project`` 给 .cst 路径或工程目录时直接读该工程（无需先 open/new）；
+        缺省读当前打开的工程。
         返回 (freqs: list[float], values: list[complex])。
         """
         from cst import results as _results  # 延迟导入：无 CST 的环境不该因为 import 失败
 
-        cst_path = self._results_file()
+        cst_path = self._results_file(project)
         if cst_path is None:
             raise FileNotFoundError("工程还没存成 .cst —— 离线读结果需要先 save()")
         try:

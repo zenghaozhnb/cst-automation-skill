@@ -1,4 +1,4 @@
-﻿# CST 踩坑账本（append-only）
+# CST 踩坑账本（append-only）
 
 > **唯一规则：踩到新坑，先在这里追加一条，再继续干活。** 不写下来 = 这次教训随会话蒸发。
 > 新条目加在表格**最上方**（最新在上）；历史行不重排、不改，改了就把发生过的事伪装成没发生。
@@ -17,6 +17,8 @@
 
 | 日期 | 现象（可直接 grep 的错误文本） | 根因 | 修复 | 验证方式 |
 |---|---|---|---|---|
+| 2026-12-11 | `add_polygon_extrude` 用 4 个角点建矩形板，CST 报 `(&H8000ffff) The specified curve is not closed and planar. (.Create)`；同一函数文档还写着「首尾自动闭合」 | `Polygon3D` 不会自己闭合折线，`ExtrudeCurve` 只接受**闭合且共面**的曲线；4 点绕一圈回到起点在几何上闭合，在 CST 的点列里不闭合 | 函数内自动补首点（4 点 → 5 点），点少于 3 个直接 `ValueError`；文档同步改成实测行为 | 同一虹膜分别用 2×brick / 4 点多边形 / 布尔减建：三次求解网格都是 3,528 格、\|S11\| 最小都是 −18.8827 dB、逐点最大差 0.0001 dB（`docs/VALIDATION.md` §5） |
+| 2026-12-11 | 关掉 DE 后 `read_result_offline()` 报 `FileNotFoundError: 工程还没存成 .cst`，可明明有存好的工程 | 它只从 `self.project_dir`（当前打开的工程）找 `.cst`，离开 DE 就没有可读对象 | 加 `project=` 参数：可传 `.cst` 路径或工程目录，不再依赖当前工程；`_results_file(project)` 统一解析 | Python 3.11 下对 `cell_bricks.cst` 离线读 1001 点、0.03 s、min −18.88 dB，与求解结果一致 |
 | 2026-12-10 | 把虹膜沿 z 从 12 挪到 30 mm，\|S11\| 曲线逐点差 < 1e-5 dB，误判为「参数化重建不进求解器」，差点把 `run_study` 判死 | 匹配线上单个不连续体的 **\|S11\| 幅度与它沿传播方向的位移无关**（只改相位）——z 是一个结果恒定的探针，恒定不代表几何没生效 | 换可观测参数（槽宽）：5–12 mm 之间 \|S11\| 从 −16.4 变到 −21.9 dB，5 个设计点分数互不相同；`run_study`/`optimize` 由此获得真机验证 | `examples/02_study.py`：5 点全 ok、跨度 10.9 dB、5 个互异分数、账本 5 条；resume 路径再跑一遍全部跳过 |
 | 2026-11-30 | `export_result()` 返回 True、文件也有 1,001 行，但内容是隔壁那条曲线（实测 `points_result=142`）或被截断（`points_file=598`）——只看「文件非空 + 表头有 S1,1」发现不了 | 导出路径只写不读：`must_contain` 校验的是表头字符串，证明不了「写出来的是同一个结果项、没被中断」 | `verify_export()`：用 `cst.results.ProjectFile` 离线读同一结果项（不需要 CST 在运行），逐点比 dB / 频率轴 / **点数完全相等**；`ok=False` 的 `reason` 直接说截断还是导错曲线 | 对真工程 `feed_y18.0` 比 1001 点：`max_db_diff 0.0`、min 两边都 −22.14；导错曲线 1001 vs 142、截断 598 vs 1001、未存盘均被拒（`test_compat.py` H 段 8 项） |
 | 2026-11-30 | 脚本因 `TypeError` 中途退出后：下次运行报 `CST 自动化锁被占用：pid=...`（该 pid 已结束），求解直接返回 0，工程目录还被残留 DE 锁着删不掉 | 异常路径没走收尾：`cleanup_cst()` 未执行 → DE 残留占住 `Model\3D`、`Result\*.parmap`；`release_lock()` 未执行 → 锁文件留在 `%TEMP%` | 脚本一律 `try: ... finally: cleanup_cst(); release_lock()`；清理残留只杀自己这批（按 `--quiet` 启动时间辨认），别碰用户手动开的窗口 | 改正后重跑：`RESULT: T3_NOT_REPRODUCED`，锁文件消失、用户 3 个旧 CST 窗口未受影响 |

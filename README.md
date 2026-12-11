@@ -43,7 +43,7 @@
 |---|---|---|
 | 系统 | Windows 10/11 x64 | CST Studio Suite 没有 Linux/macOS 版 |
 | CST | **Studio Suite 2025**，安装时勾选 Python 集成 | 2024 及更早版本**未验证**；缺该组件就没有 `python_cst_libraries` |
-| Python | **3.10.x，64 位** | CST 的 `_cst_interface` 是 cp310 pyd；3.9/3.11/3.12 或 32 位均不可用 |
+| Python | **3.10 / 3.11 / 3.12，64 位** | CST 2025 的 `AMD64` 下有 `_cst_interface.cp310/cp311/cp312` 三个 pyd（无 3.13）；本 skill 用了 `X \| None` 注解，3.9 及以下跑不起来。真机实测 3.10.2、3.11.0 |
 | 依赖 | 无第三方包 | 仅标准库 + CST 自带 `cst` 包 |
 | 内存 | ≥ 2 GB 可用 | 网格一大就报 `Not enough memory` |
 | 权限 | 可写 `%TEMP%`（锁/账本）与工程输出目录 | 锁放在 `%TEMP%\cst_runner.lock` |
